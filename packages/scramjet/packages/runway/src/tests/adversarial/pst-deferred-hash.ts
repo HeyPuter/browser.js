@@ -138,4 +138,44 @@ runTest(async () => { assertConsistent("result", result); }, true);
 	),
 ];
 
-export default [...h1, ...codex];
+const round2 = [
+	// a formatter that wraps frames and forwards their methods
+	page(
+		"pst-deferred-forwarding-formatter-source",
+		`<script>
+Object.defineProperty(Error, "prepareStackTrace", {
+	configurable: true,
+	value(_e, sites) {
+		return sites.map((s) => ({
+			getScriptHash: () => s.getScriptHash(),
+			getScriptNameOrSourceURL: () => s.getScriptNameOrSourceURL(),
+		}));
+	},
+});
+runTest(async () => {
+	const ok = await new Promise((r) => {
+		addEventListener("message", (e) => { if (e.data === "ready") r(e.source === frames[0]); });
+		document.documentElement.appendChild(Object.assign(document.createElement("iframe"), { src: "/child" }));
+	});
+	assertConsistent("source-is-child", ok);
+}, true);
+</script>`
+	),
+	// a setter for the script's own hash, installed after registration
+	page(
+		"pst-deferred-scripthashes-setter",
+		`<script>
+let hits = 0;
+Object.defineProperty(Error, "prepareStackTrace", { configurable: true, value: (_e, sites) => sites });
+const hash = new Error().stack[0].getScriptHash();
+delete Error.prepareStackTrace;
+Object.defineProperty(Object.prototype, hash, { configurable: true, set() { hits++; } });
+addEventListener("message", () => {});
+postMessage("ping", "*");
+delete Object.prototype[hash];
+runTest(async () => { assertConsistent("hits", hits); }, true);
+</script>`
+	),
+];
+
+export default [...h1, ...codex, ...round2];

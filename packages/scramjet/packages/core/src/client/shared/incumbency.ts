@@ -15,6 +15,7 @@ import {
 	incumbencyMode,
 	rawCallSites,
 	siteCall,
+	siteRead,
 } from "@/shared/incumbency";
 import { nullArray } from "@/shared/htmlparser/safe";
 
@@ -234,7 +235,7 @@ export default function (client: ScramjetClient, self: Self) {
 				siteCall(self, CallSite_isEval) === false &&
 				siteCall(self, CallSite_getFunctionName) == null;
 			if (!deferrable) {
-				const hash = siteCall(self, CallSite_getScriptHash);
+				const hash = siteRead(self, CallSite_getScriptHash, "getScriptHash");
 				if (hash) client.box.scripthashes[hash] = scriptId;
 				return;
 			}
@@ -253,7 +254,7 @@ export default function (client: ScramjetClient, self: Self) {
 }
 
 const scriptName = (site: CallSite): string =>
-	`${siteCall(site, CallSite_getScriptNameOrSourceURL) ?? ""}`;
+	`${siteRead(site, CallSite_getScriptNameOrSourceURL, "getScriptNameOrSourceURL") ?? ""}`;
 
 function hashPending(client: ScramjetClient, name: string) {
 	const box = client.box;
@@ -275,7 +276,7 @@ export function realmForFrame(
 	frame: CallSite
 ): ScriptRealm | null {
 	try {
-		const hash = siteCall(frame, CallSite_getScriptHash);
+		const hash = siteRead(frame, CallSite_getScriptHash, "getScriptHash");
 		if (!hash) return null;
 		// a script with the frame's hash has the frame's name too
 		hashPending(client, scriptName(frame));

@@ -23,6 +23,34 @@ const retainPages: Record<string, string> = {
 		(function () { eval("0"); }).call(o);
 		__refs.push(new WeakRef(o));
 	}`,
+	// KNOWN FAILURE, pre-existing: 75282df8 (before #156) keeps these alive
+	// too, so whatever holds them isn't the deferred registration. An attribute
+	// handler taken off its element, its name cleared, and called bare
+	"extracted-handler": `for (let i = 0; i < 20; i++) {
+		const el = document.createElement("button");
+		el.setAttribute("onclick", "void 0");
+		const fn = el.onclick;
+		Object.defineProperty(fn, "name", { value: "" });
+		fn.payload = new Uint8Array(1 << 20);
+		__refs.push(new WeakRef(fn));
+		fn();
+	}`,
+	// KNOWN FAILURE, left on purpose (#156 review round 2): a page that puts
+	// its own formatter in with defineProperty sees the CallSites a top-level
+	// script registers with, and data it hangs on them lives as long as the
+	// registration is pending. Closing it means not reading frames through a
+	// page's formatter at all, which is more than the case is worth. A formatter
+	// that annotates genuine frames with page data, then a script that
+	// registers while it is installed
+	"annotated-callsite": `let payload = { p: new Uint8Array(16 << 20) };
+	__refs.push(new WeakRef(payload));
+	Object.defineProperty(Error, "prepareStackTrace", {
+		configurable: true,
+		value(_e, sites) { for (const s of sites) s.metadata = payload; return sites; },
+	});
+	</script><script>
+	delete Error.prepareStackTrace;
+	payload = null;`,
 	// a Function body's receiver and arguments
 	function: `for (let i = 0; i < 20; i++) {
 		const o = { payload: new Uint8Array(1 << 20) };

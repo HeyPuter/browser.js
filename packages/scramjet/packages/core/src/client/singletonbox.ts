@@ -180,7 +180,9 @@ export class SingletonBox {
 	scriptrealms: Record<string, ScriptRealm> = {};
 
 	/** `pst` mode's index into {@link scriptrealms}: script source hash -> registration ID */
-	scripthashes: Record<string, string> = {};
+	// prototype-less: a deferred hash is written after the page has run, and
+	// must not reach a setter it put on `Object.prototype`
+	scripthashes: Record<string, string> = Object_create(null);
 
 	/**
 	 * `pst` registrations not in {@link scripthashes} yet, by script name. A

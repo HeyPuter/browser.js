@@ -163,6 +163,32 @@ export function siteCall(
 	}
 }
 
+/**
+ * What `site` answers for `name`: V8's own answer for a real CallSite, and for
+ * a frame a page's formatter made in its place (a wrapper that forwards to
+ * one, say) whatever its own method returns - which is what was always asked
+ * before the methods were snapshotted. Undefined if that throws.
+ */
+export function siteRead(
+	site: any,
+	method: ((...args: never[]) => unknown) | undefined,
+	name: keyof CallSite
+): any {
+	if (method) {
+		try {
+			return Reflect_apply(method, site, []);
+		} catch {
+			// not a CallSite: ask it
+		}
+	}
+	try {
+		const own = site?.[name];
+		return typeof own === "function" ? Reflect_apply(own, site, []) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export const pstAvailable: boolean = (() => {
 	const hash = siteCall(probe, CallSite_getScriptHash);
 
