@@ -1,0 +1,18 @@
+# GN args for the patched oracle browser (`sbxdiff chromium gen` reads this).
+#
+# The three that matter, from DESIGN.md:
+sbxdiff = true                        # build the tracer into the generated bindings
+enable_blink_bindings_tracing = true
+dcheck_always_on = false              # a DCHECK build is ~8x slower on DOM bindings: detectable by timing
+
+# A release, non-component build: the oracle has to run at real speed.
+is_debug = false
+is_component_build = false
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+
+# Off because nothing in a run uses them and they cost build time.
+enable_nacl = false
+proprietary_codecs = false
+use_remoteexec = false

@@ -1,0 +1,393 @@
+#!/usr/bin/env bash
+# sbxdiff -- the differential oracle for scramjet, kept OFF main.
+#
+# This branch holds the tool and nothing else. `prepare` lays it over any
+# commit of the scramjet repo in a throwaway worktree, so main never carries
+# a line of it:
+#
+#   overlay/   files main does not have, copied in at the same paths
+#   hooks/     the few edits to files main DOES have, as patches (3-way applied)
+#   chromium/  the Chromium patch set, and how to build the patched browser
+#
+# Run `sbxdiff help` for commands.
+set -euo pipefail
+
+TOOL="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+STATE="$TOOL/.state"
+mkdir -p "$STATE"
+
+# The scramjet repo the tree is cut from. Defaults to the repo this tool
+# checkout is a worktree of (git worktree add ../sbxdiff origin/sbxdiff).
+default_repo() {
+	local common
+	common="$(git -C "$TOOL" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+	[ -n "$common" ] && dirname "$common"
+}
+REPO="${SBXDIFF_REPO:-$(default_repo)}"
+TREE="${SBXDIFF_TREE:-$TOOL/tree}"
+CHROMIUM="${SBXDIFF_CHROMIUM:-$(dirname "$TOOL")/chromium}"
+CHROMIUM_TAG="$(cat "$TOOL/chromium/TAG")"
+OUT="${SBXDIFF_OUT:-out/sbx}"
+DEPOT_TOOLS="${DEPOT_TOOLS:-$(dirname "$TOOL")/depot_tools}"
+RUNWAY="packages/scramjet/packages/runway"
+
+die() { echo "sbxdiff: $*" >&2; exit 1; }
+say() { echo "sbxdiff: $*" >&2; }
+
+chrome_bin() {
+	case "$(uname)" in
+	Darwin) echo "$CHROMIUM/src/$OUT/Chromium.app/Contents/MacOS/Chromium" ;;
+	*) echo "$CHROMIUM/src/$OUT/chrome" ;;
+	esac
+}
+
+need_repo() {
+	[ -n "$REPO" ] && git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 ||
+		die "no scramjet repo (set SBXDIFF_REPO=/path/to/browser.js)"
+}
+
+need_tree() {
+	git -C "$TREE" rev-parse --verify -q refs/worktree/sbxdiff-base >/dev/null 2>&1 || die "no prepared tree at $TREE -- run: sbxdiff prepare [ref]"
+}
+
+# ---------------------------------------------------------------- overlay ---
+
+# Lay the overlay and hooks onto a fresh worktree of <ref>. Leaves one commit
+# on top of <ref>, "the overlay", so `git -C tree show` is exactly what sbxdiff
+# adds and `git -C tree diff` is whatever you changed since.
+lay() {
+	local ref="$1" dir="$2"
+	need_repo
+	local sha
+	sha="$(git -C "$REPO" rev-parse --verify "$ref^{commit}")" || die "unknown ref: $ref"
+
+	if [ -e "$dir" ]; then
+		git -C "$REPO" worktree remove --force "$dir" 2>/dev/null || rm -rf "$dir"
+	fi
+	git -C "$REPO" worktree prune
+	git -C "$REPO" worktree add --force --detach "$dir" "$sha" >/dev/null
+	# what the tree was cut from, as a per-worktree ref: private to the tree,
+	# and nothing in its working copy for `refresh` to mistake for overlay
+	git -C "$dir" update-ref refs/worktree/sbxdiff-base "$sha"
+
+	# Overlay files must be NEW. One that main has since grown is a collision,
+	# and silently overwriting it would run sbxdiff against a file main does
+	# not have.
+	local collide=0
+	while IFS= read -r f; do
+		if [ -e "$dir/$f" ]; then
+			say "overlay collides with a file $ref now has: $f"
+			collide=1
+		fi
+	done < <(cd "$TOOL/overlay" && find . -type f | sed 's#^\./##')
+	[ "$collide" = 0 ] || die "move it into hooks/ (edit it in the tree, then sbxdiff refresh)"
+	cp -r "$TOOL/overlay/." "$dir/"
+
+	local failed=()
+	for p in "$TOOL"/hooks/*.patch; do
+		[ -e "$p" ] || continue
+		if ! git -C "$dir" apply -3 --index --whitespace=nowarn "$p" 2>"$STATE/apply.err"; then
+			failed+=("$(basename "$p")")
+			sed 's/^/    /' "$STATE/apply.err" >&2
+		fi
+	done
+	if [ "${#failed[@]}" -gt 0 ]; then
+		say "hooks did not apply cleanly onto $ref ($(git -C "$REPO" rev-parse --short "$sha")): ${failed[*]}"
+		if [ "$dir" = "$TREE" ]; then
+			say "conflicts are marked in $dir -- resolve them there, then: sbxdiff refresh"
+		else
+			say "to fix: sbxdiff prepare $ref --no-build, resolve the conflicts in $TREE, then: sbxdiff refresh"
+		fi
+		return 3
+	fi
+
+	git -C "$dir" add -A
+	git -C "$dir" -c user.name=sbxdiff -c user.email=sbxdiff@localhost \
+		commit -q --no-verify -m "sbxdiff overlay on $ref ($(git -C "$REPO" rev-parse --short "$sha"))"
+}
+
+build_tree() {
+	say "building core + controller in $TREE"
+	(cd "$TREE" && ./cv build core controller -y)
+	# runway resolves scramjet through its workspace links, so the build
+	# above is what the harness serves. Nothing to copy.
+}
+
+cmd_prepare() {
+	local ref="main" build=1
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--no-build) build=0 ;;
+		*) ref="$1" ;;
+		esac
+		shift
+	done
+	local rc=0
+	lay "$ref" "$TREE" || rc=$?
+	[ "$rc" = 0 ] || exit "$rc"
+	say "tree ready: $TREE ($(git -C "$TREE" log -1 --format=%s))"
+	[ "$build" = 1 ] && build_tree
+	return 0
+}
+
+# Which hook patch a changed file belongs to. Areas keep the hooks readable;
+# a file outside them goes to 90-misc.
+hook_for() {
+	case "$1" in
+	packages/scramjet/packages/core/*) echo 10-core-guestop.patch ;;
+	packages/scramjet/packages/controller/*) echo 20-controller-probe.patch ;;
+	packages/scramjet/packages/runway/*) echo 30-harness.patch ;;
+	*) echo 90-misc.patch ;;
+	esac
+}
+
+# Regenerate overlay/ and hooks/ from the tree: every file the tree ADDS over
+# its base is overlay, every file it MODIFIES is a hook. Run after resolving a
+# conflict, or after changing sbxdiff in the tree.
+cmd_refresh() {
+	need_tree
+	local base
+	base="$(git -C "$TREE" rev-parse refs/worktree/sbxdiff-base)"
+	if git -C "$TREE" diff --name-only --diff-filter=U | grep -q .; then
+		die "the tree still has unresolved conflicts: $(git -C "$TREE" diff --name-only --diff-filter=U | tr '\n' ' ')"
+	fi
+	if grep -rlI --exclude-dir=node_modules --exclude-dir=dist -e '^<<<<<<< ' -e '^>>>>>>> ' \
+		$(git -C "$TREE" diff --name-only "$base" | sed "s#^#$TREE/#") 2>/dev/null; then
+		die "conflict markers left in the files above"
+	fi
+	git -C "$TREE" add -A
+	# Lockfiles are rewritten by the install `prepare` runs, not by sbxdiff,
+	# and a hook that pins main's lockfile would conflict on every bump.
+	# sbxdiff adds no dependencies; if it ever needs one, that is a hook on
+	# the package.json, written by hand.
+	git -C "$TREE" reset -q "$base" -- pnpm-lock.yaml packages/scramjet/pnpm-lock.yaml 2>/dev/null || true
+
+	local added modified deleted
+	added="$(git -C "$TREE" diff --cached --name-only --diff-filter=A "$base")"
+	modified="$(git -C "$TREE" diff --cached --name-only --diff-filter=M "$base")"
+	deleted="$(git -C "$TREE" diff --cached --name-only --diff-filter=D "$base")"
+	[ -z "$deleted" ] || die "the tree deletes files main has; sbxdiff only adds and edits: $deleted"
+
+	local stage="$STATE/refresh"
+	rm -rf "$stage" && mkdir -p "$stage/overlay" "$stage/hooks"
+	while IFS= read -r f; do
+		[ -n "$f" ] || continue
+		mkdir -p "$stage/overlay/$(dirname "$f")"
+		git -C "$TREE" show ":$f" >"$stage/overlay/$f"
+		[ -x "$TREE/$f" ] && chmod +x "$stage/overlay/$f"
+	done <<<"$added"
+	while IFS= read -r f; do
+		[ -n "$f" ] || continue
+		git -C "$TREE" diff --cached --full-index "$base" -- "$f" >>"$stage/hooks/$(hook_for "$f")"
+	done <<<"$modified"
+
+	rm -rf "$TOOL/overlay" "$TOOL/hooks"
+	mv "$stage/overlay" "$TOOL/overlay"
+	mv "$stage/hooks" "$TOOL/hooks"
+	# the overlay commit now matches the tool again
+	git -C "$TREE" -c user.name=sbxdiff -c user.email=sbxdiff@localhost \
+		commit -q --no-verify --allow-empty -m "sbxdiff refresh" || true
+	say "overlay: $(echo "$added" | grep -c .) file(s); hooks: $(ls "$TOOL/hooks" | tr '\n' ' ')"
+	say "now review and commit on the sbxdiff branch: git -C $TOOL status"
+}
+
+# Does the overlay still lay onto <ref>? Prepares into a scratch worktree,
+# never builds, and removes it. Exit 0 means it applies; the CI-shaped check.
+cmd_doctor() {
+	local ref="${1:-main}"
+	local dir="$STATE/doctor"
+	local rc=0
+	lay "$ref" "$dir" || rc=$?
+	if [ "$rc" = 0 ]; then
+		# The seams must still be wired, not just patched in somewhere.
+		local missing=0
+		for want in \
+			"packages/scramjet/packages/core/src/client/client.ts:this.guestop!.around(slot.guestop, \"call\"" \
+			"packages/scramjet/packages/core/src/client/client.ts:this.guestop!.around(slot.guestop, \"construct\"" \
+			"packages/scramjet/packages/core/src/client/client.ts:this.guestop!.around(slot.guestop, \"get\"" \
+			"packages/scramjet/packages/core/src/client/client.ts:this.guestop!.around(slot.guestop, \"set\"" \
+			"packages/scramjet/packages/core/src/client/client.ts:this.guestop = guestOpRecorder(global)" \
+			"packages/scramjet/packages/core/src/client/nativeerror.ts:guestOpThrow(this.guestop" \
+			"packages/scramjet/packages/core/src/client/shared/wrap.ts:guestOpAround(rec, locationMember" \
+			"packages/scramjet/packages/core/src/client/shared/event.ts:guestOpAround(rec, member" \
+			"packages/scramjet/packages/core/src/client/location.ts:recordGuestOps(rec" \
+			"packages/scramjet/packages/controller/src/index.ts:config.probePath"; do
+			local f="${want%%:*}" s="${want#*:}"
+			grep -qF -- "$s" "$dir/$f" || { say "seam missing in $f: $s"; missing=1; }
+		done
+		# and the dispatchers are still what everything installs through
+		local n
+		n="$(grep -c 'private dispatch\(Apply\|Construct\|Get\|Set\)(' "$dir/packages/scramjet/packages/core/src/client/client.ts" || true)"
+		[ "$n" = 4 ] || { say "expected 4 slot dispatchers in client.ts, found $n -- main reshaped the install path"; missing=1; }
+		[ "$missing" = 0 ] || rc=4
+	fi
+	git -C "$REPO" worktree remove --force "$dir" 2>/dev/null || rm -rf "$dir"
+	git -C "$REPO" worktree prune
+	if [ "$rc" = 0 ]; then
+		say "ok: the overlay lays onto $ref and every seam is wired"
+	else
+		say "NOT ok on $ref (rc=$rc)"
+	fi
+	return "$rc"
+}
+
+# --------------------------------------------------------------- chromium ---
+
+depot() {
+	if ! command -v gclient >/dev/null; then
+		[ -d "$DEPOT_TOOLS" ] || git clone -q --depth 1 \
+			https://chromium.googlesource.com/chromium/tools/depot_tools.git "$DEPOT_TOOLS"
+		export PATH="$DEPOT_TOOLS:$PATH"
+	fi
+	export DEPOT_TOOLS_METRICS=0 DEPOT_TOOLS_UPDATE="${DEPOT_TOOLS_UPDATE:-0}"
+}
+
+chromium_sync() {
+	depot
+	mkdir -p "$CHROMIUM"
+	if [ ! -f "$CHROMIUM/.gclient" ]; then
+		cat >"$CHROMIUM/.gclient" <<'EOF'
+solutions = [
+  {
+    "name": "src",
+    "url": "https://chromium.googlesource.com/chromium/src.git",
+    "managed": False,
+    "custom_deps": {},
+    "custom_vars": {"checkout_pgo_profiles": False},
+  },
+]
+EOF
+	fi
+	# A sync checks DEPS sub-repositories out fresh, which silently discards
+	# the two patched files inside them (see chromium/patches/README.md). So
+	# a sync over a patched tree reverts the patch first and says so.
+	if [ -d "$CHROMIUM/src/.git" ] && chromium_patched; then
+		say "reverting the patch set before syncing"
+		(cd "$CHROMIUM/src" && git apply -R "$TOOL/chromium/patches/all.patch")
+	fi
+	(cd "$CHROMIUM" && gclient sync --revision "src@refs/tags/$CHROMIUM_TAG" \
+		--no-history --shallow -j "$(nproc)" "$@")
+}
+
+chromium_patched() {
+	(cd "$CHROMIUM/src" && git apply -R --check "$TOOL/chromium/patches/all.patch" 2>/dev/null)
+}
+
+chromium_patch() {
+	[ -d "$CHROMIUM/src" ] || die "no Chromium at $CHROMIUM -- run: sbxdiff chromium sync"
+	if chromium_patched; then
+		say "patch set already applied"
+		return 0
+	fi
+	(cd "$CHROMIUM/src" && git apply --check "$TOOL/chromium/patches/all.patch") ||
+		die "all.patch does not apply to $CHROMIUM/src (is it at $CHROMIUM_TAG and unpatched?)"
+	(cd "$CHROMIUM/src" && git apply "$TOOL/chromium/patches/all.patch")
+	# The patch set's own completeness check: 72 files, two of them inside
+	# DEPS sub-repositories the outer git cannot see.
+	local n
+	n="$(grep -c '^diff --git' "$TOOL/chromium/patches/all.patch")"
+	say "applied all.patch ($n files)"
+}
+
+chromium_gen() {
+	depot
+	local args
+	args="$(grep -v '^\s*#' "$TOOL/chromium/args.gn" | sed '/^\s*$/d')"
+	(cd "$CHROMIUM/src" && gn gen "$OUT" --args="$args")
+}
+
+chromium_build() {
+	depot
+	(cd "$CHROMIUM/src" && autoninja -C "$OUT" chrome)
+	say "built: $(chrome_bin)"
+}
+
+cmd_chromium() {
+	local sub="${1:-}"
+	shift || true
+	case "$sub" in
+	sync) chromium_sync "$@" ;;
+	hooks) depot && (cd "$CHROMIUM" && gclient runhooks) ;;
+	patch) chromium_patch ;;
+	gen) chromium_gen ;;
+	build) chromium_build ;;
+	all)
+		chromium_sync
+		chromium_patch
+		chromium_gen
+		chromium_build
+		;;
+	path) chrome_bin ;;
+	# after changing the patched browser: rebuild chromium/patches/ from the
+	# working tree, with its own completeness checks
+	regen) SBXDIFF_SRC="$CHROMIUM/src" bash "$TOOL/chromium/patches/regen.sh" ;;
+	*) die "chromium: sync | hooks | patch | gen | build | all | path | regen" ;;
+	esac
+}
+
+# ---------------------------------------------------------------- running ---
+
+runway() {
+	need_tree
+	local script="$1"
+	shift
+	local bin
+	bin="$(chrome_bin)"
+	[ -x "$bin" ] || [ -n "${SBXDIFF_CHROME:-}" ] ||
+		die "no patched Chromium at $bin -- run: sbxdiff chromium all"
+	export SBXDIFF_CHROME="${SBXDIFF_CHROME:-$bin}"
+	cd "$TREE/$RUNWAY"
+	exec node --experimental-strip-types --no-warnings "$script" "$@"
+}
+
+cmd_test() {
+	need_tree
+	cd "$TREE/$RUNWAY"
+	# the C++ cross-checks read the patched sources, once the patch is applied
+	[ -d "$CHROMIUM/src" ] && export SBXDIFF_CHROMIUM_SRC="$CHROMIUM/src"
+	exec node --experimental-strip-types --no-warnings --test src/sbxdiff/*.test.ts
+}
+
+cmd_help() {
+	cat <<EOF
+sbxdiff -- the differential oracle for scramjet, kept off main
+
+  sbxdiff prepare [ref] [--no-build]
+        worktree of the scramjet repo at <ref> (default: main) with the
+        overlay applied, at $TREE; then build core + controller
+  sbxdiff doctor [ref]
+        does the overlay still lay onto <ref>, with every seam wired? (no build)
+  sbxdiff refresh
+        after resolving a conflict or changing sbxdiff inside the tree:
+        regenerate overlay/ and hooks/ from it
+  sbxdiff test
+        the differ's unit tests, in the tree
+
+  sbxdiff run <args>          the differ: oracle vs sandbox (src/sbxdiff/index.ts)
+  sbxdiff serve <args>        record / serve a network store (serve.ts)
+  sbxdiff offline <args>      diff two existing trace directories (offline.ts)
+  sbxdiff plaintext <args>    read an encrypted payload (plaintext.ts)
+
+  sbxdiff chromium sync|hooks|patch|gen|build|all|path|regen
+        the patched browser, Chromium $CHROMIUM_TAG at $CHROMIUM
+
+environment: SBXDIFF_REPO, SBXDIFF_TREE, SBXDIFF_CHROMIUM, SBXDIFF_OUT,
+             SBXDIFF_CHROME (binary override), DEPOT_TOOLS
+EOF
+}
+
+cmd="${1:-help}"
+shift || true
+case "$cmd" in
+prepare) cmd_prepare "$@" ;;
+doctor) cmd_doctor "$@" ;;
+refresh) cmd_refresh ;;
+test) cmd_test ;;
+run) runway src/sbxdiff/index.ts "$@" ;;
+serve) runway src/sbxdiff/serve.ts "$@" ;;
+offline) runway src/sbxdiff/offline.ts "$@" ;;
+plaintext) runway src/sbxdiff/plaintext.ts "$@" ;;
+chromium) cmd_chromium "$@" ;;
+help | -h | --help) cmd_help ;;
+*) die "unknown command: $cmd (sbxdiff help)" ;;
+esac

@@ -1,0 +1,464 @@
+diff --git a/packages/scramjet/packages/core/src/client/client.ts b/packages/scramjet/packages/core/src/client/client.ts
+index 2806cf2f41f83bfa20f56d15275fdb046f61734f..72908523a96ea83be8d042c37986dc1ce45cd553 100644
+--- a/packages/scramjet/packages/core/src/client/client.ts
++++ b/packages/scramjet/packages/core/src/client/client.ts
+@@ -75,6 +75,11 @@ import {
+ } from "./webidl";
+ import { createIndirectEval } from "./shared/eval";
+ import { NativeErrors } from "./nativeerror";
++import {
++	type GuestOpRecorder,
++	guestOpMemberName,
++	guestOpRecorder,
++} from "./guestop";
+ 
+ // https://github.com/Microsoft/TypeScript/issues/27024#issuecomment-421529650
+ type IfEquals<T, U, Y = unknown, N = never> =
+@@ -254,6 +259,12 @@ type SlotConstructBase = {
+ type Slot = {
+ 	/** the first name it was reached by, for errors and trampolines */
+ 	member: string;
++	/**
++	 * sbxdiff: the name the guest-op recorder files this member under, derived
++	 * from its owner (see `guestop.ts`). `""` when nothing is recording, which
++	 * is what keeps the dispatchers free in a normal build.
++	 */
++	guestop: string;
+ 	/**
+ 	 * Every place it is installed. More than one when the native is a
+ 	 * function reachable under several names - `Function` and
+@@ -395,6 +406,8 @@ export class ScramjetClient {
+ 	bare: BareCompatibleClient;
+ 	/** builds errors a page cannot tell from the browser's own */
+ 	errors: NativeErrors;
++	/** sbxdiff: this realm's guest-op recorder, or null. See `guestop.ts`. */
++	guestop: GuestOpRecorder | null;
+ 
+ 	wrapfn: (i: any, ...args: any) => any;
+ 
+@@ -555,6 +568,9 @@ export class ScramjetClient {
+ 		}
+ 
+ 		this.saveNatives();
++		// before anything installs: every slot reads it, and it has to be taken
++		// off the global before any guest script can see it
++		this.guestop = guestOpRecorder(global);
+ 		this.errors = new NativeErrors(global as Self);
+ 		this.attributes = new AttributeLayer(this);
+ 		this.text = new TextLayer(this);
+@@ -1164,6 +1180,7 @@ return { apply, construct };
+ 
+ 				const slot: Slot = {
+ 					member,
++					guestop: this.guestop ? guestOpMemberName(owner, key, member) : "",
+ 					sites: [site],
+ 					native: descriptor,
+ 					tramp: this.trampoline(member),
+@@ -1299,6 +1316,14 @@ return { apply, construct };
+ 			getOwnPropertyDescriptor: getOwnPropertyDescriptorHandler,
+ 		});
+ 		slot.callable = callable;
++		if (slot.guestop) {
++			this.guestop!.note(slot.guestop, "call");
++			// a constructor slot is entered by `new` as well as by a call, and
++			// coverage has to tell "trapped, never constructed" from "not trapped"
++			if (Object_getOwnPropertyDescriptor(fn, "prototype")?.writable === false) {
++				this.guestop!.note(slot.guestop, "construct");
++			}
++		}
+ 		// `Function.prototype.toString` on a proxy renders `function () {
+ 		// [native code] }` - no name - where the native it stands in for
+ 		// renders `function fetch() { [native code] }`. `shared/sourcemaps.ts`
+@@ -1322,12 +1347,14 @@ return { apply, construct };
+ 					: this.dispatchSet(slot, thisArg, args),
+ 		});
+ 		this.box.unproxy.set(proxy, target);
++		if (slot.guestop) this.guestop!.note(slot.guestop, half);
+ 
+ 		return proxy;
+ 	}
+ 
+ 	/** One half of a data slot a trap has turned into an accessor. */
+ 	private dataHalf(slot: Slot, half: "get" | "set"): any {
++		if (slot.guestop) this.guestop!.note(slot.guestop, half);
+ 		// eslint-disable-next-line @typescript-eslint/no-this-alias
+ 		const client = this;
+ 		if (half === "get") {
+@@ -1341,7 +1368,22 @@ return { apply, construct };
+ 		};
+ 	}
+ 
++	// sbxdiff: the four dispatchers are the guest-op seam. Every guest entry
++	// into a `Proxy`, `Trap` or `Intercept` member passes through exactly one of
++	// them, inside the object the slot already installed. The recorder keeps
++	// only the outermost entry, so scramjet's own nested use of an intercepted
++	// member is not reported as the guest's.
+ 	private dispatchApply(slot: Slot, thisArg: any, args: any[]): any {
++		if (slot.guestop) {
++			return this.guestop!.around(slot.guestop, "call", args, () =>
++				this.dispatchApplyInner(slot, thisArg, args)
++			);
++		}
++
++		return this.dispatchApplyInner(slot, thisArg, args);
++	}
++
++	private dispatchApplyInner(slot: Slot, thisArg: any, args: any[]): any {
+ 		const base = slot.base?.value;
+ 		const run = (that: any, a: any[]) =>
+ 			this.applyLayer(slot, slot.calls.length - 1, that, a);
+@@ -1408,6 +1450,20 @@ return { apply, construct };
+ 	}
+ 
+ 	private dispatchConstruct(slot: Slot, args: any[], newTarget: any): any {
++		if (slot.guestop) {
++			return this.guestop!.around(slot.guestop, "construct", args, () =>
++				this.dispatchConstructInner(slot, args, newTarget)
++			);
++		}
++
++		return this.dispatchConstructInner(slot, args, newTarget);
++	}
++
++	private dispatchConstructInner(
++		slot: Slot,
++		args: any[],
++		newTarget: any
++	): any {
+ 		const base = slot.base?.construct;
+ 		const run = (a: any[], nt: any) =>
+ 			this.constructLayer(slot, slot.calls.length - 1, a, nt);
+@@ -1467,6 +1523,16 @@ return { apply, construct };
+ 	}
+ 
+ 	private dispatchGet(slot: Slot, thisArg: any, args: any[]): any {
++		if (slot.guestop) {
++			return this.guestop!.around(slot.guestop, "get", [], () =>
++				this.dispatchGetInner(slot, thisArg, args)
++			);
++		}
++
++		return this.dispatchGetInner(slot, thisArg, args);
++	}
++
++	private dispatchGetInner(slot: Slot, thisArg: any, args: any[]): any {
+ 		const base = slot.base?.get;
+ 		const run = (that: any) => this.getLayer(slot, slot.traps.length - 1, that);
+ 
+@@ -1498,6 +1564,16 @@ return { apply, construct };
+ 	}
+ 
+ 	private dispatchSet(slot: Slot, thisArg: any, args: any[]): any {
++		if (slot.guestop) {
++			return this.guestop!.around(slot.guestop, "set", args, () =>
++				this.dispatchSetInner(slot, thisArg, args)
++			);
++		}
++
++		return this.dispatchSetInner(slot, thisArg, args);
++	}
++
++	private dispatchSetInner(slot: Slot, thisArg: any, args: any[]): any {
+ 		const base = slot.base?.set;
+ 		const run = (that: any, a: any[]) =>
+ 			this.setLayer(slot, slot.traps.length - 1, that, a[0]);
+diff --git a/packages/scramjet/packages/core/src/client/location.ts b/packages/scramjet/packages/core/src/client/location.ts
+index 74c271e709b4077be4aa548adc4a7caf8eeb97cd..851ea789e04b04ba0c6fe7c43ade0a11afb6e987 100644
+--- a/packages/scramjet/packages/core/src/client/location.ts
++++ b/packages/scramjet/packages/core/src/client/location.ts
+@@ -1,6 +1,7 @@
+ import { ScramjetClient } from "@client/index";
+ import { Tap } from "@/Tap";
+ import { iswindow } from "@client/entry";
++import { guestOpAround, recordGuestOps } from "@client/guestop";
+ import {
+ 	Reflect_apply,
+ 	Object_setPrototypeOf,
+@@ -14,6 +15,19 @@ export function createLocationProxy(client: ScramjetClient, self: GlobalThis) {
+ 	const Location = iswindow ? self.Location : self.WorkerLocation;
+ 	// location cannot be Proxy()d
+ 	const fakeLocation: any = {};
++	// sbxdiff: `location` cannot be Proxy()d, so nothing here goes through a
++	// slot and the dispatchers never see it. Recorded by hand: the accessors
++	// by wrapping the descriptors scramjet authors below, the methods inside
++	// their existing `apply` traps
++	const rec = client.guestop;
++	const L = iswindow ? "Location" : "WorkerLocation";
++	const method = (name: string, args: any[], fn: () => any) =>
++		guestOpAround(rec, `${L}.${name}`, "call", args, fn);
++	if (rec) {
++		for (const m of ["toString", "valueOf", "assign", "reload", "replace"]) {
++			rec.note(`${L}.${m}`, "call");
++		}
++	}
+ 	Object_setPrototypeOf(fakeLocation, Location.prototype);
+ 	fakeLocation.constructor = Location;
+ 
+@@ -78,59 +92,66 @@ export function createLocationProxy(client: ScramjetClient, self: GlobalThis) {
+ 				},
+ 			});
+ 		}
++		recordGuestOps(rec, `${L}.${prop}`, desc);
+ 		Object_defineProperty(fakeLocation, prop, desc);
+ 	}
+ 
+ 	// functions
+ 	fakeLocation.toString = new Proxy(self.location.toString, {
+-		apply() {
+-			return client.url.href;
++		apply(_target, _that, args) {
++			return method("toString", args, () => client.url.href);
+ 		},
+ 	});
+ 
+ 	if (self.location.valueOf)
+ 		fakeLocation.valueOf = new Proxy(self.location.valueOf, {
+-			apply() {
+-				return fakeLocation;
++			apply(_target, _that, args) {
++				return method("valueOf", args, () => fakeLocation);
+ 			},
+ 		});
+ 	if (self.location.assign)
+ 		fakeLocation.assign = new Proxy(self.location.assign, {
+ 			apply(target, that, args) {
+-				args[0] = client.rewriteUrl(args[0], { navigateType: "location" });
+-				Reflect_apply(target, self.location, args);
+-				Tap.dispatch(
+-					client.hooks.lifecycle.navigate,
+-					{
+-						type: "location",
+-					},
+-					{
+-						url: client.url.href,
+-					}
+-				);
++				method("assign", args, () => {
++					args[0] = client.rewriteUrl(args[0], { navigateType: "location" });
++					Reflect_apply(target, self.location, args);
++					Tap.dispatch(
++						client.hooks.lifecycle.navigate,
++						{
++							type: "location",
++						},
++						{
++							url: client.url.href,
++						}
++					);
++				});
+ 			},
+ 		});
+ 	if (self.location.reload)
+ 		fakeLocation.reload = new Proxy(self.location.reload, {
+ 			apply(target, that, args) {
+-				Reflect_apply(target, self.location, args);
++				method("reload", args, () =>
++					Reflect_apply(target, self.location, args)
++				);
+ 			},
+ 		});
+ 	if (self.location.replace)
+ 		fakeLocation.replace = new Proxy(self.location.replace, {
+ 			apply(target, that, args) {
+-				args[0] = client.rewriteUrl(args[0], { navigateType: "location" });
+-				Reflect_apply(target, self.location, args);
++				method("replace", args, () => {
++					args[0] = client.rewriteUrl(args[0], { navigateType: "location" });
++					Reflect_apply(target, self.location, args);
+ 
+-				Tap.dispatch(
+-					client.hooks.lifecycle.navigate,
+-					{
+-						type: "location",
+-					},
+-					{
+-						url: client.url.href,
+-					}
+-				);
++					Tap.dispatch(
++						client.hooks.lifecycle.navigate,
++						{
++							type: "location",
++						},
++						{
++							url: client.url.href,
++						}
++					);
++				});
+ 			},
+ 		});
+ 
+diff --git a/packages/scramjet/packages/core/src/client/nativeerror.ts b/packages/scramjet/packages/core/src/client/nativeerror.ts
+index daf4c385642e6ea8db6842b96979632d6e917555..f794e2ff103ffee91f0b4b0079b3a90b0a3b7d19 100644
+--- a/packages/scramjet/packages/core/src/client/nativeerror.ts
++++ b/packages/scramjet/packages/core/src/client/nativeerror.ts
+@@ -35,6 +35,7 @@ import {
+ 	String_trim,
+ } from "@/shared/snapshot";
+ import type { AnyFunction } from "@/types";
++import { type GuestOpRecorder, guestOpRecorder, guestOpThrow } from "@client/guestop";
+ 
+ /** `at name (https://host/path.js:1:2)`, or the same without the name. */
+ const FRAME_URL = /\(?((?:https?|blob|data|file):[^\s)]+):\d+:\d+\)?$/;
+@@ -136,6 +137,8 @@ export class NativeErrors {
+ 		target: object,
+ 		caller?: AnyFunction
+ 	) => void;
++	/** sbxdiff: this realm's guest-op recorder, or null */
++	private readonly guestop: GuestOpRecorder | null;
+ 
+ 	/**
+ 	 * `global` is the realm the errors are built in, so that `instanceof` holds
+@@ -151,6 +154,7 @@ export class NativeErrors {
+ 		this.DOMException = global.DOMException;
+ 		this.TypeError = global.TypeError;
+ 		this.RangeError = global.RangeError;
++		this.guestop = guestOpRecorder(global);
+ 		this.captureStackTrace = (
+ 			global.Error as unknown as {
+ 				captureStackTrace?: (target: object, caller?: AnyFunction) => void;
+@@ -235,6 +239,9 @@ export class NativeErrors {
+ 	 */
+ 	private stamp<T extends object>(error: T, caller: AnyFunction): T {
+ 		if (this.captureStackTrace) this.captureStackTrace(error, caller);
++		// sbxdiff: every error scramjet builds passes through here, so its text
++		// is recorded here rather than at each throw site
++		guestOpThrow(this.guestop, error);
+ 
+ 		return error;
+ 	}
+diff --git a/packages/scramjet/packages/core/src/client/shared/event.ts b/packages/scramjet/packages/core/src/client/shared/event.ts
+index 86eae5e9ec81a3baade3689f687578e7cde595bf..9a92431fcd37cbfaae535d8706616e8032852abf 100644
+--- a/packages/scramjet/packages/core/src/client/shared/event.ts
++++ b/packages/scramjet/packages/core/src/client/shared/event.ts
+@@ -1,6 +1,7 @@
+ import { iswindow } from "@client/entry";
+ import { Arguments, Returns } from "@client/webidl";
+ import { ScramjetClient, type Trap } from "@client/index";
++import { guestOpAround } from "@client/guestop";
+ import {
+ 	readAddEventListenerOptions,
+ 	readEventListenerOptions,
+@@ -168,18 +169,39 @@ export default function (client: ScramjetClient, self: Self) {
+ 		const existing = client.box.wrappedEvents.get(realEvent);
+ 		if (existing) return existing;
+ 
++		// sbxdiff: the one seam that traps a single OBJECT rather than a
++		// prototype, so no slot reaches it. Both branches are guest ops: the
++		// rewritten props (`MessageEvent.data`, `.origin`, `.source`) and the
++		// fall-through, because the native read underneath carries scramjet's
++		// frame and the tracer drops it as scramjet's. The interface name is
++		// read off the real event, a native object the page has not touched.
++		const rec = client.guestop;
++		let iface = "Event";
++		if (rec) {
++			try {
++				iface = realEvent.constructor?.name || "Event";
++			} catch {
++				/* the name is cosmetic */
++			}
++		}
++
+ 		const wrapped = new Proxy(realEvent, {
+ 			get(target, prop) {
++				const member = rec ? `${iface}.${String(prop)}` : "";
+ 				// own only: `props` is an object literal, so an `in` test also
+ 				// answers to `constructor`, `toString` and every other
+ 				// `Object.prototype` member, and would call them as rewriters
+ 				if (Object_hasOwn(props, prop)) {
+-					return Reflect_apply(props[prop], target, []);
++					return guestOpAround(rec, member, "get", [], () =>
++						Reflect_apply(props[prop], target, [])
++					);
+ 				}
+ 
+ 				// with the real event as the receiver, so an accessor runs its
+ 				// native half on the object it belongs to
+-				return Reflect_get(target, prop);
++				return guestOpAround(rec, member, "get", [], () =>
++					Reflect_get(target, prop)
++				);
+ 			},
+ 		});
+ 
+diff --git a/packages/scramjet/packages/core/src/client/shared/wrap.ts b/packages/scramjet/packages/core/src/client/shared/wrap.ts
+index 782f27ae3157f0e3bf922a16b249a43be616d76b..b6158a7dc58b0e99000017f2854394e3a029cb6c 100644
+--- a/packages/scramjet/packages/core/src/client/shared/wrap.ts
++++ b/packages/scramjet/packages/core/src/client/shared/wrap.ts
+@@ -1,6 +1,7 @@
+ import { iswindow } from "@client/entry";
+ import { SCRAMJETCLIENT } from "@/symbols";
+ import { ScramjetClient } from "@client/index";
++import { guestOpAround } from "@client/guestop";
+ // import { argdbg } from "@client/shared/err";
+ import {
+ 	Object_defineProperty,
+@@ -112,6 +113,13 @@ export default function (client: ScramjetClient, self: GlobalThis) {
+ 		enumerable: false,
+ 	});
+ 
++	// sbxdiff: the rewriter's own seam. Guest code that says `location`,
++	// `parent` or `top` is REWRITTEN to read these, so no slot is involved and
++	// the dispatchers never see it. One accessor answers for two APIs the
++	// tracer records separately, so the member is named per call.
++	const rec = client.guestop;
++	const locationMember = (that: unknown) =>
++		that === self.document ? "HTMLDocument.location" : "Window.location";
+ 	Object_defineProperty(
+ 		self.Object.prototype,
+ 		client.config.globals.wrappropertybase + "location",
+@@ -119,19 +127,23 @@ export default function (client: ScramjetClient, self: GlobalThis) {
+ 			get: function () {
+ 				// if (this.location.constructor.toString().includes("Location")) {
+ 
+-				if (this === self || this === self.document) {
+-					return client.locationProxy;
+-				}
++				return guestOpAround(rec, locationMember(this), "get", [], () => {
++					if (this === self || this === self.document) {
++						return client.locationProxy;
++					}
+ 
+-				return this.location;
++					return this.location;
++				});
+ 			},
+ 			set(value: any) {
+-				if (this === self || this === self.document) {
+-					client.url = value;
++				guestOpAround(rec, locationMember(this), "set", [value], () => {
++					if (this === self || this === self.document) {
++						client.url = value;
+ 
+-					return;
+-				}
+-				this.location = value;
++						return;
++					}
++					this.location = value;
++				});
+ 			},
+ 			configurable: false,
+ 			enumerable: false,
+@@ -142,7 +154,9 @@ export default function (client: ScramjetClient, self: GlobalThis) {
+ 		client.config.globals.wrappropertybase + "parent",
+ 		{
+ 			get: function () {
+-				return client.wrapfn(this.parent);
++				return guestOpAround(rec, "Window.parent", "get", [], () =>
++					client.wrapfn(this.parent)
++				);
+ 			},
+ 			set(value: any) {
+ 				// i guess??
+@@ -157,7 +171,9 @@ export default function (client: ScramjetClient, self: GlobalThis) {
+ 		client.config.globals.wrappropertybase + "top",
+ 		{
+ 			get: function () {
+-				return client.wrapfn(this.top);
++				return guestOpAround(rec, "Window.top", "get", [], () =>
++					client.wrapfn(this.top)
++				);
+ 			},
+ 			set(value: any) {
+ 				this.top = value;
