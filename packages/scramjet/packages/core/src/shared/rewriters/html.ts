@@ -17,6 +17,7 @@ import { rewriteJs } from "@rewriters/js";
 import { rewriteImportMap } from "@rewriters/importmap";
 import { ScramjetContext } from "@/shared";
 import { htmlRules } from "@/shared/htmlRules";
+import { scanFragment } from "@rewriters/fragmentscan";
 import { base64Decode, bytesToBase64 } from "@/shared/util";
 import { Tap } from "@/Tap";
 import { RawHeaders } from "@mercuryworkshop/proxy-transports";
@@ -31,10 +32,13 @@ import {
 	String_startsWith,
 	String_toLowerCase,
 	String_trim,
+	String_charCodeAt,
+	String_indexOf,
+	String_substring,
+	Array_push,
+	Object_create,
 	_URL,
 	_WeakSet,
-	_RegExp,
-	RegExp_exec,
 } from "@/shared/snapshot";
 import { flagEnabled } from "..";
 import {
@@ -61,17 +65,20 @@ const mirrorName = (attr: string) => `scramjet-attr-${attr}`;
 
 // Initialized on first rewrite because htmlRules imports rewriteHtml from this
 // module. Keep rule order, but avoid enumerating every rule for every element.
-let ruleAttributeNames: string[][] | undefined;
-function getRuleAttributeNames(): string[][] {
+// Prototype-less, and filled with `Array_push`: this can be built after the
+// page has run, and an index setter it put on `Array.prototype` would see -
+// and could change - the lists every later rewrite reads.
+let ruleAttributeNames: NullArray<NullArray<string>> | undefined;
+function getRuleAttributeNames(): NullArray<NullArray<string>> {
 	if (ruleAttributeNames) return ruleAttributeNames;
-	const all: string[][] = [];
+	const all = nullArray<NullArray<string>>();
 	for (let i = 0; i < htmlRules.length; i++) {
 		const names = Object_keys(htmlRules[i]);
-		const attributes: string[] = [];
+		const attributes = nullArray<string>();
 		for (let j = 0; j < names.length; j++) {
-			if (names[j] !== "fn") attributes[attributes.length] = names[j];
+			if (names[j] !== "fn") Array_push(attributes, names[j]);
 		}
-		all[i] = attributes;
+		Array_push(all, attributes);
 	}
 	ruleAttributeNames = all;
 	return all;
@@ -392,7 +399,10 @@ function rewriteHtmlInner(
 	return render(root, htmlcontext.xmlMode);
 }
 
-let triggers: RegExp | undefined;
+// every attribute name some rule or event handler rewrites, lowercased, by
+// name; and the longest. Prototype-less, so a name is only ever a key
+let triggerNames: Record<string, true> | undefined;
+let triggerNameMax = 0;
 
 /**
  * Whether a fragment could hold anything {@link rewriteHtml} changes: an
@@ -403,6 +413,9 @@ let triggers: RegExp | undefined;
  * the source, after whitespace, a `/` or a closing quote, and before
  * whitespace, `/`, `>`, `=` or the end. Anything that looks like one counts;
  * finding none means the browser can be handed the page's own string.
+ *
+ * Scanned by hand rather than with a RegExp: a successful match sets the
+ * legacy `RegExp.input`/`$1`/`lastMatch`, which the page can read.
  *
  * Only for a fragment parsed whole - a `document.write` split mid-tag hides
  * the name from any one chunk - and only with no HTML rewriter hooks, which
@@ -416,25 +429,20 @@ export function fragmentNeedsRewrite(
 	const tapped = (hook: any) => hook?.tap.callbacks[hook.key]?.length > 0;
 	if (hooks && (tapped(hooks.pre) || tapped(hooks.post))) return true;
 
-	if (!triggers) {
-		// built on first use, which can be after the page has run, so from
-		// snapshotted intrinsics only. Attribute names are letters, digits,
-		// `-` and `:`, none of which needs escaping
-		let names = "";
+	if (!triggerNames) {
+		const names: Record<string, true> = Object_create(null);
 		const add = (name: string) => {
-			names += (names ? "|" : "") + name;
+			names[String_toLowerCase(name)] = true;
+			if (name.length > triggerNameMax) triggerNameMax = name.length;
 		};
 		const rules = getRuleAttributeNames();
 		for (let i = 0; i < rules.length; i++)
 			for (let j = 0; j < rules[i].length; j++) add(rules[i][j]);
 		for (let i = 0; i < eventAttributes.length; i++) add(eventAttributes[i]);
-		triggers = new _RegExp(
-			`(?:^|[\\s/"'])(?:${names})(?=[\\s/>=]|$)|<(?:script|style)(?=[\\s/>]|$)`,
-			"i"
-		);
+		triggerNames = names;
 	}
 
-	return RegExp_exec(triggers!, html) !== null;
+	return scanFragment(html, triggerNames, triggerNameMax);
 }
 
 export function rewriteHtml(
@@ -461,7 +469,15 @@ export function rewriteHtml(
  */
 // everything unrewriteHtml undoes: an attribute scramjet added, or a style
 // element's text
-const UNREWRITE_TRIGGERS = new _RegExp("scramjet-|<style", "i");
+// (looked for in a lowercased copy, not with a RegExp: a match would leave the
+// rewritten serialization in the page's `RegExp.input`)
+function mayNeedUnrewrite(html: string): boolean {
+	const lower = String_toLowerCase(html);
+	return (
+		String_indexOf(lower, "scramjet-") !== -1 ||
+		String_indexOf(lower, "<style") !== -1
+	);
+}
 
 export function unrewriteHtml(
 	html: string,
@@ -470,7 +486,7 @@ export function unrewriteHtml(
 ) {
 	// none of it there: the serialization is the page's already, and the
 	// browser's own is a closer one than a reparse rendered back out
-	if (RegExp_exec(UNREWRITE_TRIGGERS, html) === null) return html;
+	if (!mayNeedUnrewrite(html)) return html;
 
 	const root = parseDocument(html, {
 		startingForeignContext: foreignContext,

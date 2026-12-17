@@ -525,20 +525,23 @@ export default function (client: ScramjetClient, _self: Self) {
 		@Returns("Document")
 		parseFromString(string: string, type: DOMParserSupportedType): Document {
 			const html = String(string);
-			const mime = String(type);
+			// converted once, as the IDL enum is: a value whose string changes
+			// between conversions must not pick one parser here and another in
+			// the browser
+			const mime = String(type) as DOMParserSupportedType;
 			const isHtml = isHtmlMimeType(mime);
 
 			// HTML only: an XML document's DTD can spell a name out with
 			// character references, which the scan would not see
 			if (isHtml && !fragmentNeedsRewrite(html, client.context)) {
-				return super.parseFromString(html, type);
+				return super.parseFromString(html, mime);
 			}
 
 			// malformed XML is the browser's to report: the rewriter's parse
 			// would repair it on the way through, and the page would never see
 			// its `<parsererror>`
 			if (!isHtml) {
-				const original = super.parseFromString(html, type);
+				const original = super.parseFromString(html, mime);
 				if (new client.native.Document(original).querySelector("parsererror")) {
 					return original;
 				}
@@ -552,7 +555,7 @@ export default function (client: ScramjetClient, _self: Self) {
 					apisource: "DOMParser.prototype.parseFromString",
 					...(isHtml ? { scriptingEnabled: false } : { xmlMode: true }),
 				}),
-				type
+				mime
 			);
 		}
 	});

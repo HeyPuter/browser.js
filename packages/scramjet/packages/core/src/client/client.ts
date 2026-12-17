@@ -571,7 +571,10 @@ export class ScramjetClient {
 	private nativeTable(proto: object): Record<string, PropertyDescriptor> {
 		let table = this.nativeTables.get(proto);
 		if (table) return table;
-		const [descriptors, parent] = this.nativeSnapshot.get(proto)!;
+		// read by index: destructuring would ask the page's array iterator
+		const entry = this.nativeSnapshot.get(proto)!;
+		const descriptors = entry[0];
+		const parent = entry[1];
 		table = Object_create(parent ? this.nativeTable(parent) : null);
 		Object_assign(table, descriptors);
 		this.nativeTables.set(proto, table!);

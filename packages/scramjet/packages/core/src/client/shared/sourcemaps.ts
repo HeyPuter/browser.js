@@ -5,7 +5,10 @@ import {
 	TextDecoder_decode,
 	Reflect_apply,
 	Array_isArray,
+	Array_push,
+	_Uint8Array,
 } from "@/shared/snapshot";
+import { nullArray } from "@/shared/htmlparser/safe";
 import { base64ToBytes } from "@/shared/util";
 import { ProxyCtx, ScramjetClient } from "@client/index";
 
@@ -65,7 +68,10 @@ function decodeRewrites(buf: string | Uint8Array): Rewrite[] {
 			(sourcemap[at + 3] << 24)) >>>
 		0;
 
-	const rewrites: Rewrite[] = [];
+	// decoded on first use, which is after the page has run: so into an array
+	// with no prototype, through the snapshot's push, and never through a
+	// typed array method the page can replace
+	const rewrites = nullArray<Rewrite>() as Rewrite[];
 
 	const rewritelen = u32(0);
 	let cursor = 4;
@@ -79,18 +85,18 @@ function decodeRewrites(buf: string | Uint8Array): Rewrite[] {
 		cursor += 1;
 
 		if (type == RewriteType.Insert) {
-			rewrites.push({ type, start, size });
+			Array_push(rewrites, { type, start, size });
 		} else if (type == RewriteType.Replace) {
 			const end = start + size;
 
 			const oldLen = u32(cursor);
 			cursor += 4;
 
-			const oldStr = TextDecoder_decode(
-				sourcemap.subarray(cursor, cursor + oldLen)
-			);
+			const bytes = new _Uint8Array(oldLen);
+			for (let b = 0; b < oldLen; b++) bytes[b] = sourcemap[cursor + b];
+			const oldStr = TextDecoder_decode(bytes);
 
-			rewrites.push({ type, start, end, str: oldStr });
+			Array_push(rewrites, { type, start, end, str: oldStr });
 			cursor += oldLen;
 		}
 	}
