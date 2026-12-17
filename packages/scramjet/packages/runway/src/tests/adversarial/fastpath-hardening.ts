@@ -175,4 +175,72 @@ const got = [RegExp.$1, RegExp.lastMatch, RegExp.input];
 runTest(async () => { assertConsistent("statics", JSON.stringify(got)); }, true);
 </script>`
 	),
+	// a page's String.prototype.toLowerCase can't send XML down the HTML fast path
+	page(
+		"fastpath-hardening-domparser-xml-lowercase",
+		`<script>
+${imgFate}
+const lower = String.prototype.toLowerCase;
+String.prototype.toLowerCase = function () {
+	const s = lower.call(this);
+	return s === "xml" ? "html" : s;
+};
+let doc;
+try {
+	doc = new DOMParser().parseFromString(
+		'<!DOCTYPE r [<!ENTITY pic "&#60;img &#115;rc=\\'/pixel.png\\'/>">]><r xmlns="http://www.w3.org/1999/xhtml">&pic;</r>',
+		"text/xml"
+	);
+} finally {
+	String.prototype.toLowerCase = lower;
+}
+const holder = document.body.appendChild(document.createElement("div"));
+const img = doc.querySelector("img");
+if (img) holder.appendChild(document.importNode(img, true));
+// not compared with Chrome, whose XML parser expands the entity where
+// scramjet's path drops it: that difference predates the fast path. What
+// matters here is that the URL never reaches the browser unrewritten
+runTest(async () => { const fate = await imgFate(holder); assert(fate !== "error", "img URL unrewritten: " + fate); }, true);
+</script>`
+	),
+	// an eval's sourcemap buffer, caught by a page setter and zeroed before
+	// the first toString
+	page(
+		"fastpath-hardening-sourcemap-buffer-captured",
+		`<script>
+let captured;
+Object.defineProperty(Object.prototype, "map", {
+	configurable: true,
+	set(value) {
+		if (ArrayBuffer.isView(value)) captured = value;
+		Object.defineProperty(this, "map", { value, writable: true, configurable: true, enumerable: true });
+	},
+});
+let f;
+try { f = eval("(function f(){return location.href})"); } finally { delete Object.prototype.map; }
+if (captured) captured.fill(0);
+runTest(async () => { assertConsistent("src", f.toString()); }, true);
+</script>`
+	),
+	// a Symbol type throws as a Symbol, not as an unknown enum value
+	page(
+		"fastpath-hardening-domparser-symbol-type",
+		`<script>
+function message(type) {
+	try { new DOMParser().parseFromString("<p>", type); return "no throw"; } catch (e) { return e.constructor.name + ": " + e.message; }
+}
+runTest(async () => { assertConsistent("symbol", message(Symbol("x"))); }, true);
+</script>`
+	),
+	// attribute names fold ASCII case only: a Kelvin sign is not a k
+	page(
+		"fastpath-hardening-kelvin-not-k",
+		`<script>
+const div = document.body.appendChild(document.createElement("div"));
+div.innerHTML = '<button onclic' + String.fromCharCode(0x212a) + '=this.id=1>Test</button>';
+const button = div.firstChild;
+button.click();
+runTest(async () => { assertConsistent("id", button.id); assertConsistent("attrs", button.getAttributeNames().map((n) => Array.from(n, (c) => c.codePointAt(0)).join(".")).join(",")); }, true);
+</script>`
+	),
 ];

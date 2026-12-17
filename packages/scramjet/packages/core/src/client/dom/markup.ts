@@ -18,7 +18,6 @@ import { Arguments, Returns, Type } from "@client/webidl";
 import { nodeClient, trustedString } from "@client/trustedtypes";
 import { rewriteHtml, unrewriteHtml } from "@rewriters/html";
 import { ForeignContext, fragmentNeedsRewrite } from "@/shared/rewriters/html";
-import { isHtmlMimeType } from "@/shared/mime";
 import { mirroredAttributeName } from "@client/attributes";
 import { Array_indexOf, String, String_toLowerCase } from "@/shared/snapshot";
 
@@ -528,8 +527,14 @@ export default function (client: ScramjetClient, _self: Self) {
 			// converted once, as the IDL enum is: a value whose string changes
 			// between conversions must not pick one parser here and another in
 			// the browser
+			// `String()` would render a Symbol where the IDL conversion throws
+			// for it: let the browser say so
+			if (typeof type === "symbol") return super.parseFromString(html, type);
 			const mime = String(type) as DOMParserSupportedType;
-			const isHtml = isHtmlMimeType(mime);
+			// the enum takes exactly this spelling for HTML; anything else the
+			// browser parses as XML or refuses. Compared as is, not through a
+			// helper that calls string methods the page can replace
+			const isHtml = mime === "text/html";
 
 			// HTML only: an XML document's DTD can spell a name out with
 			// character references, which the scan would not see

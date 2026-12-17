@@ -51,7 +51,12 @@ export function registerRewrites(
 	buf: string | Uint8Array,
 	tag: string
 ) {
-	client.box.sourcemaps[tag] = buf;
+	// a buffer is decoded now, before the code it maps has run: the page can
+	// have held on to it on the way here (the rewriter's output object is an
+	// ordinary one) and changed it since. A base64 string, which is what
+	// most scripts carry, can't be, so it waits until it is needed
+	client.box.sourcemaps[tag] =
+		typeof buf === "string" ? buf : decodeRewrites(buf);
 }
 
 function decodeRewrites(buf: string | Uint8Array): Rewrite[] {

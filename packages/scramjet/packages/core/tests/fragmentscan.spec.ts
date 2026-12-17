@@ -84,6 +84,9 @@ describe("scanFragment", () => {
 			"<aſrc=x>",
 			"<a Konclick>",
 			"<meta http-equiv=refresh>",
+			"<b onclic\u212a=x>",
+			"<\u017fcript>",
+			"<a \u0130ntegrity>",
 		];
 		for (const c of cases) expect([c, scan(c)]).toEqual([c, re.test(c)]);
 	});
@@ -129,6 +132,10 @@ describe("scanFragment", () => {
 			"<script",
 			"<style",
 			"<STYLE",
+			"clic",
+			"\u0130",
+			"integr",
+			"ity",
 		];
 		let seed = 12345;
 		const rand = (n: number) => {

@@ -1,10 +1,20 @@
 // Kept apart from html.ts, with relative imports only, so it can be tested on
 // its own: see tests/fragmentscan.spec.ts.
-import {
-	String_charCodeAt,
-	String_substring,
-	String_toLowerCase,
-} from "../snapshot";
+import { String_charCodeAt, String_fromCharCode } from "../snapshot";
+
+/**
+ * `s[from..to)` with ASCII letters lowercased and nothing else touched, which
+ * is the case folding the HTML tokenizer does. `toLowerCase` folds more: a
+ * Kelvin sign would come out as `k`.
+ */
+function asciiLower(s: string, from: number, to: number): string {
+	let out = "";
+	for (let i = from; i < to; i++) {
+		const c = String_charCodeAt(s, i);
+		out += String_fromCharCode(c >= 0x41 && c <= 0x5a ? c + 0x20 : c);
+	}
+	return out;
+}
 
 /** JS's `\s` */
 function isSpace(c: number): boolean {
@@ -32,8 +42,7 @@ const isNameEnd = (c: number) =>
 function tagAt(html: string, at: number, name: string): boolean {
 	const end = at + 1 + name.length;
 	if (end > html.length) return false;
-	if (String_toLowerCase(String_substring(html, at + 1, end)) !== name)
-		return false;
+	if (asciiLower(html, at + 1, end) !== name) return false;
 	if (end === html.length) return true;
 	const c = String_charCodeAt(html, end);
 	return isSpace(c) || c === 0x2f || c === 0x3e;
@@ -43,7 +52,7 @@ function tagAt(html: string, at: number, name: string): boolean {
  * Whether `html` holds an attribute named in `names` (lowercase keys, the
  * longest `max` long), or a `<script` or `<style` tag. An attribute name starts
  * at the beginning or after whitespace, `/` or a quote, and runs to the first
- * whitespace, `/`, `>`, `=` or the end; any case.
+ * whitespace, `/`, `>`, `=` or the end; in any ASCII case.
  *
  * A hand scan, not a RegExp: a successful match sets the legacy
  * `RegExp.input`/`$1`/`lastMatch`, which the page can read.
@@ -71,12 +80,7 @@ export function scanFragment(
 				!isNameEnd(String_charCodeAt(html, j))
 			)
 				j++;
-			if (
-				j > i &&
-				j - i <= max &&
-				names[String_toLowerCase(String_substring(html, i, j))]
-			)
-				return true;
+			if (j > i && j - i <= max && names[asciiLower(html, i, j)]) return true;
 		}
 		prev = c;
 	}
