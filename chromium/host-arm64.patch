@@ -1,5 +1,5 @@
 diff --git a/tools/rust/build_rust.py b/tools/rust/build_rust.py
-index dad5732f51..a1a53d711b 100755
+index dad5732f51..f63950fc4d 100755
 --- a/tools/rust/build_rust.py
 +++ b/tools/rust/build_rust.py
 @@ -252,6 +252,12 @@ def AddOpenSSLToEnv():
@@ -15,7 +15,22 @@ index dad5732f51..a1a53d711b 100755
      else:
          ssl_url = (
              f'{CIPD_DOWNLOAD_URL}/{OPENSSL_CIPD_LINUX_AMD_PATH}'
-@@ -565,6 +571,8 @@ changelog-seen = 2'''
+@@ -545,6 +551,14 @@ class XPy:
+         subs['INSTALL_DIR'] = quote_string(str(RUST_TOOLCHAIN_OUT_DIR))
+         subs['LLVM_BIN'] = quote_string(str(self._llvm_bins_path))
+         subs['PACKAGE_VERSION'] = GetRustClangRevision()
++        # cargo's vendored curl needs OpenSSL 3, and the only OpenSSL package
++        # for linux-arm64 is 1.1.1. On that host build cargo with its own
++        # vendored OpenSSL 3 / curl / libgit2, as Rust's release builds do.
++        if sys.platform.startswith('linux') and platform.machine() in (
++                'aarch64', 'arm64'):
++            subs['CARGO_NATIVE_STATIC'] = 'cargo-native-static = true\n'
++        else:
++            subs['CARGO_NATIVE_STATIC'] = ''
+ 
+         # FIXME: Remove after next rust roll.
+         if RUST_REVISION == 'ab71ee7a9214c2793108a41efb065aa77aeb7326':
+@@ -565,6 +579,8 @@ changelog-seen = 2'''
  
              subs = {}
              subs['DEBIAN_SYSROOT'] = quote_string(str(self._debian_sysroot))
@@ -24,7 +39,7 @@ index dad5732f51..a1a53d711b 100755
  
              if not os.path.exists(CARGO_HOME_DIR):
                  os.makedirs(CARGO_HOME_DIR)
-@@ -658,6 +666,8 @@ def RustTargetTriple():
+@@ -658,6 +674,8 @@ def RustTargetTriple():
              return 'x86_64-apple-darwin'
      elif sys.platform == 'win32':
          return 'x86_64-pc-windows-msvc'
@@ -33,7 +48,7 @@ index dad5732f51..a1a53d711b 100755
      else:
          return 'x86_64-unknown-linux-gnu'
  
-@@ -684,6 +694,16 @@ def BuildLLVMLibraries(skip_checkout, llvm_force_head_revision):
+@@ -684,6 +702,16 @@ def BuildLLVMLibraries(skip_checkout, llvm_force_head_revision):
      if sys.platform.startswith('linux'):
          build_cmd.append('--without-android')
          build_cmd.append('--without-fuchsia')
@@ -50,7 +65,7 @@ index dad5732f51..a1a53d711b 100755
      RunCommand(
          build_cmd
          + [
-@@ -909,7 +929,9 @@ def main():
+@@ -909,7 +937,9 @@ def main():
          # Fetch sysroot we build rustc against. This ensures a minimum supported
          # host (not Chromium target). Since the rustc linux package is for
          # x86_64 only, that is the sole needed sysroot.
@@ -75,9 +90,18 @@ index 93b0d1164f..50af4b88b9 100644
  # are configured via environment variables.
  rustflags = ["-Clink-arg=--sysroot=$DEBIAN_SYSROOT"]
 diff --git a/tools/rust/config.toml.template b/tools/rust/config.toml.template
-index 6099852c69..151a94a532 100644
+index 6099852c69..54388103e4 100644
 --- a/tools/rust/config.toml.template
 +++ b/tools/rust/config.toml.template
+@@ -23,7 +23,7 @@ download-rustc = false
+ channel = "nightly"  # See https://crbug.com/506182737
+ 
+ [build]
+-# Check that vendored dependencies match the root Cargo.lock.
++$CARGO_NATIVE_STATIC# Check that vendored dependencies match the root Cargo.lock.
+ locked-deps = true
+ 
+ # Don't build documentation for the stdlib.
 @@ -93,3 +93,14 @@ cxx = "$LLVM_BIN/clang++"
  linker = "$LLVM_BIN/clang"
  jemalloc = true
