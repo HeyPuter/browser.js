@@ -1,5 +1,5 @@
 diff --git a/tools/rust/build_rust.py b/tools/rust/build_rust.py
-index dad5732f51..58b4bc1470 100755
+index dad5732f51..a1a53d711b 100755
 --- a/tools/rust/build_rust.py
 +++ b/tools/rust/build_rust.py
 @@ -252,6 +252,12 @@ def AddOpenSSLToEnv():
@@ -15,7 +15,16 @@ index dad5732f51..58b4bc1470 100755
      else:
          ssl_url = (
              f'{CIPD_DOWNLOAD_URL}/{OPENSSL_CIPD_LINUX_AMD_PATH}'
-@@ -658,6 +664,8 @@ def RustTargetTriple():
+@@ -565,6 +571,8 @@ changelog-seen = 2'''
+ 
+             subs = {}
+             subs['DEBIAN_SYSROOT'] = quote_string(str(self._debian_sysroot))
++            # The host the toolchain is built on, which is not always x86_64.
++            subs['HOST_TRIPLE'] = RustTargetTriple()
+ 
+             if not os.path.exists(CARGO_HOME_DIR):
+                 os.makedirs(CARGO_HOME_DIR)
+@@ -658,6 +666,8 @@ def RustTargetTriple():
              return 'x86_64-apple-darwin'
      elif sys.platform == 'win32':
          return 'x86_64-pc-windows-msvc'
@@ -24,7 +33,7 @@ index dad5732f51..58b4bc1470 100755
      else:
          return 'x86_64-unknown-linux-gnu'
  
-@@ -684,6 +692,16 @@ def BuildLLVMLibraries(skip_checkout, llvm_force_head_revision):
+@@ -684,6 +694,16 @@ def BuildLLVMLibraries(skip_checkout, llvm_force_head_revision):
      if sys.platform.startswith('linux'):
          build_cmd.append('--without-android')
          build_cmd.append('--without-fuchsia')
@@ -41,7 +50,7 @@ index dad5732f51..58b4bc1470 100755
      RunCommand(
          build_cmd
          + [
-@@ -909,7 +927,9 @@ def main():
+@@ -909,7 +929,9 @@ def main():
          # Fetch sysroot we build rustc against. This ensures a minimum supported
          # host (not Chromium target). Since the rustc linux package is for
          # x86_64 only, that is the sole needed sysroot.
@@ -52,3 +61,35 @@ index dad5732f51..58b4bc1470 100755
  
      # Require zlib compression.
      if sys.platform == 'win32':
+diff --git a/tools/rust/cargo-config.toml.template b/tools/rust/cargo-config.toml.template
+index 93b0d1164f..50af4b88b9 100644
+--- a/tools/rust/cargo-config.toml.template
++++ b/tools/rust/cargo-config.toml.template
+@@ -17,7 +17,7 @@ target-applies-to-host = true
+ # is impossible without this feature.
+ host-config = true
+ 
+-[host.x86_64-unknown-linux-gnu]
++[host.$HOST_TRIPLE]
+ # Use the same sysroot for host artifacts as target artifacts. Target rustflags
+ # are configured via environment variables.
+ rustflags = ["-Clink-arg=--sysroot=$DEBIAN_SYSROOT"]
+diff --git a/tools/rust/config.toml.template b/tools/rust/config.toml.template
+index 6099852c69..151a94a532 100644
+--- a/tools/rust/config.toml.template
++++ b/tools/rust/config.toml.template
+@@ -93,3 +93,14 @@ cxx = "$LLVM_BIN/clang++"
+ linker = "$LLVM_BIN/clang"
+ jemalloc = true
+ 
++# An aarch64 Linux host, the same settings as x86_64 Linux.
++[target.aarch64-unknown-linux-gnu]
++llvm-config = "$LLVM_BIN/llvm-config"
++# TODO(danakj): We don't ship this in the clang toolchain package.
++# ranlib = "$LLVM_BIN/llvm-ranlib"
++ar = "$LLVM_BIN/llvm-ar"
++cc = "$LLVM_BIN/clang"
++cxx = "$LLVM_BIN/clang++"
++linker = "$LLVM_BIN/clang"
++jemalloc = true
++

@@ -423,7 +423,11 @@ chromium_toolchain() {
 		if ! git -C "$src" apply -R --check "$TOOL/chromium/host-arm64.patch" 2>/dev/null; then
 			git -C "$src" apply "$TOOL/chromium/host-arm64.patch"
 		fi
-		(cd "$src" && python3 tools/rust/build_rust.py --entire-toolchain --skip-test)
+		# its host LLVM (half an hour) survives a failed rust build; reuse it
+		local skipllvm=()
+		[ -x "$src/third_party/rust-toolchain-intermediate/llvm-host-install/bin/llvm-config" ] &&
+			skipllvm=(--skip-llvm-build)
+		(cd "$src" && python3 tools/rust/build_rust.py --entire-toolchain --skip-test "${skipllvm[@]}")
 		file -bL "$src/third_party/rust-toolchain/bin/rustc" | grep -q aarch64 ||
 			die "rust build did not produce a native rustc"
 		tc_install "$src/third_party/rust-toolchain" "$cache/rust-toolchain"
