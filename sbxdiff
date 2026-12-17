@@ -251,17 +251,16 @@ chromium_sync() {
 	if [ ! -f "$CHROMIUM/.gclient" ]; then
 		local custom_deps=""
 		if arm64_host; then
-			# No linux-arm64 prebuilt exists for these at this tag.
-			# `sbxdiff chromium toolchain` builds or fetches native ones at
-			# the versions the tag pins. NOT llvm_force_head_revision /
-			# rust_force_head_revision: those build tip-of-tree, a different
-			# compiler from the tag's.
-			custom_deps='
-      "src/third_party/llvm-build/Release+Asserts": None,
-      "src/third_party/rust-toolchain": None,
-      "src/third_party/llvm-libclang": None,
-      "src/third_party/gperf/cipd": None,
-      "src/third_party/node/linux": None,'
+			# No linux-arm64 prebuilt exists for these at this tag;
+			# `sbxdiff chromium toolchain` provides native ones at the same
+			# versions. Not llvm_force_head_revision / rust_force_head_revision:
+			# those build tip-of-tree, a different compiler from the tag's.
+			local d
+			while IFS= read -r d; do
+				case "$d" in "" | "#"*) continue ;; esac
+				custom_deps="$custom_deps
+      \"$d\": None,"
+			done <"$TOOL/chromium/arm64-custom-deps"
 		fi
 		cat >"$CHROMIUM/.gclient" <<GCLIENT
 solutions = [
@@ -293,64 +292,145 @@ GCLIENT
 	fi
 	(cd "$CHROMIUM" && gclient sync --revision "src@$rev" \
 		--no-history --shallow -j "$(nproc)" "$@")
+	# the sync just put the x64 prebuilts back
+	toolchain_install
 }
 
 arm64_host() { [ "$(uname)" = Linux ] && case "$(uname -m)" in aarch64 | arm64) true ;; *) false ;; esac; }
 
-# Linux arm64 hosts only: Chromium ships x64-only prebuilts of its host
-# toolchain, so build or fetch native ones at exactly the versions this tag
-# pins. Each step is skipped when its output already matches.
+# Linux arm64 hosts only. Chromium ships x64-only prebuilts of its host
+# toolchain, so native ones are built (clang, rust, gperf) or fetched at the
+# pinned version (node, tsc -- Chromium itself takes those prebuilt), at
+# exactly the versions this tag pins.
+#
+# They are kept in a cache, $CHROMIUM/toolchain, and COPIED into src after
+# every sync. gclient cannot be told to skip a GCS dependency (custom_deps
+# None crashes depot_tools, and a path-only key is ignored), so each sync puts
+# the x64 clang, rust and node back; the copy puts the native ones over them.
+TOOLCHAIN_CACHE="$CHROMIUM/toolchain"
+
+# Stamp of a toolchain build: what it was built at, read back to skip a rebuild.
+tc_stamp() { cat "$1/.sbxdiff-built" 2>/dev/null || true; }
+
+tc_install() {
+	local from="$1" to="$2"
+	[ -d "$from" ] || return 0
+	rm -rf "$to"
+	mkdir -p "$(dirname "$to")"
+	cp -a "$from" "$to"
+}
+
 chromium_toolchain() {
 	arm64_host || { say "not an arm64 Linux host; the prebuilt toolchain is used"; return 0; }
-	local src="$CHROMIUM/src" work="$CHROMIUM/toolchain-src" jobs
+	local src="$CHROMIUM/src" work="$CHROMIUM/toolchain-src" cache="$TOOLCHAIN_CACHE" jobs
 	jobs="$(nproc)"
-	mkdir -p "$work"
+	mkdir -p "$work" "$cache"
 
 	# gperf, for Blink's generated hash tables
-	local gperf="$src/third_party/gperf/cipd/bin/gperf"
-	if ! "$gperf" --version 2>/dev/null | grep -q "GNU gperf 3.2"; then
+	if [ "$(tc_stamp "$cache/gperf")" != "gperf-3.2" ]; then
 		say "toolchain: gperf 3.2"
-		mkdir -p "$work/gperf" && (cd "$work/gperf" &&
+		rm -rf "$cache/gperf" "$work/gperf" && mkdir -p "$work/gperf" && (cd "$work/gperf" &&
 			curl -sSfLO https://ftp.gnu.org/gnu/gperf/gperf-3.2.tar.gz &&
-			rm -rf gperf-3.2 && tar xzf gperf-3.2.tar.gz && cd gperf-3.2 &&
-			./configure -q --prefix="$src/third_party/gperf/cipd" &&
+			tar xzf gperf-3.2.tar.gz && cd gperf-3.2 &&
+			./configure -q --prefix="$cache/gperf" &&
 			make -s -j"$jobs" && make -s install)
+		echo gperf-3.2 >"$cache/gperf/.sbxdiff-built"
 	fi
 
-	# node, for the WebUI and devtools build steps. The build hard-codes the
-	# x64 directory name, so the native binary goes there.
-	local nodever node="$src/third_party/node/linux/node-linux-x64"
+	# node, for the WebUI and devtools steps. Official arm64 release at the
+	# pinned version, sha256-checked against nodejs.org's list.
+	local nodever
 	nodever="$(sed -n 's/^NODE_VERSION="\(v[0-9.]*\)"/\1/p' "$src/third_party/node/update_node_binaries")"
-	if [ "$("$node/bin/node" --version 2>/dev/null)" != "$nodever" ]; then
+	if [ "$(tc_stamp "$cache/node")" != "node-$nodever" ]; then
 		say "toolchain: node $nodever"
-		mkdir -p "$work/node" && (cd "$work/node" &&
+		rm -rf "$cache/node" "$work/node" && mkdir -p "$work/node" "$cache/node" && (cd "$work/node" &&
 			curl -sSfLO "https://nodejs.org/dist/$nodever/node-$nodever-linux-arm64.tar.xz" &&
 			curl -sSfL "https://nodejs.org/dist/$nodever/SHASUMS256.txt" -o SHASUMS256.txt &&
 			grep " node-$nodever-linux-arm64.tar.xz\$" SHASUMS256.txt | sha256sum -c - &&
-			rm -rf "$node" && mkdir -p "$node" &&
-			tar xJf "node-$nodever-linux-arm64.tar.xz" -C "$node" --strip-components=1)
+			tar xJf "node-$nodever-linux-arm64.tar.xz" -C "$cache/node" --strip-components=1)
+		echo "node-$nodever" >"$cache/node/.sbxdiff-built"
+	fi
+
+	# tsc (TypeScript 7, the native compiler). Chromium's own 3pp recipe
+	# repackages npm's @typescript/typescript-linux-x64 and patches lib.dom;
+	# this is the same recipe on npm's linux-arm64 build of the same version,
+	# integrity-checked against the registry.
+	local tsver
+	tsver="$(sed -n 's/^Version: //p' "$src/third_party/typescript/README.chromium")"
+	if [ "$(tc_stamp "$cache/typescript")" != "typescript-$tsver" ]; then
+		say "toolchain: typescript $tsver"
+		rm -rf "$cache/typescript" "$work/typescript" && mkdir -p "$work/typescript" && (cd "$work/typescript" &&
+			curl -sSfL "https://registry.npmjs.org/@typescript/typescript-linux-arm64/$tsver" -o meta.json &&
+			local url integrity &&
+			url="$(python3 -c 'import json,sys; print(json.load(open("meta.json"))["dist"]["tarball"])')" &&
+			integrity="$(python3 -c 'import json,sys; print(json.load(open("meta.json"))["dist"]["integrity"])')" &&
+			curl -sSfL "$url" -o ts.tgz &&
+			[ "sha512-$(openssl dgst -sha512 -binary ts.tgz | base64 -w0)" = "$integrity" ] &&
+			mkdir pkg && tar xzf ts.tgz -C pkg --strip-components=1 &&
+			(cd pkg && for p in "$src"/third_party/typescript/linux-amd64/3pp/patches/*.patch; do
+				patch -s -p1 <"$p"; done) &&
+			mkdir -p "$cache/typescript" && cp -a pkg/. "$cache/typescript/")
+		echo "typescript-$tsver" >"$cache/typescript/.sbxdiff-built"
 	fi
 
 	# clang, at update.py's CLANG_REVISION. Single stage with the host
 	# compiler: the same compiler, built faster than Chromium's bootstrap+PGO.
 	local clangrev
 	clangrev="$(sed -n "s/^CLANG_REVISION = '\(.*\)'/\1/p" "$src/tools/clang/scripts/update.py")"
-	if ! grep -qF "$clangrev" "$src/third_party/llvm-build/Release+Asserts/cr_build_revision" 2>/dev/null; then
+	local llvm="$src/third_party/llvm-build/Release+Asserts"
+	if [ "$(tc_stamp "$cache/llvm-build")" != "$clangrev" ] &&
+		grep -qF "$clangrev" "$llvm/cr_build_revision" 2>/dev/null &&
+		file -b "$llvm/bin/clang" 2>/dev/null | grep -q aarch64; then
+		say "toolchain: adopting the native clang $clangrev already built in src"
+		tc_install "$llvm" "$cache/llvm-build"
+		echo "$clangrev" >"$cache/llvm-build/.sbxdiff-built"
+	fi
+	if [ "$(tc_stamp "$cache/llvm-build")" != "$clangrev" ]; then
 		say "toolchain: clang $clangrev (from source)"
 		(cd "$src" && python3 tools/clang/scripts/build.py --disable-asserts \
 			--without-android --without-fuchsia --use-system-cmake \
 			--host-cc="$(command -v clang || command -v gcc)" \
 			--host-cxx="$(command -v clang++ || command -v g++)")
+		file -b "$src/third_party/llvm-build/Release+Asserts/bin/clang" | grep -q aarch64 ||
+			die "clang build did not produce a native clang"
+		tc_install "$src/third_party/llvm-build/Release+Asserts" "$cache/llvm-build"
+		echo "$clangrev" >"$cache/llvm-build/.sbxdiff-built"
 	fi
+	tc_install "$cache/llvm-build" "$src/third_party/llvm-build/Release+Asserts"
 
 	# rust, at update_rust.py's RUST_REVISION, built with the clang above
 	local rustrev
 	rustrev="$(sed -n "s/^RUST_REVISION = '\(.*\)'/\1/p" "$src/tools/rust/update_rust.py")"
-	if ! grep -qF "${rustrev:0:9}" "$src/third_party/rust-toolchain/VERSION" 2>/dev/null; then
+	local rt="$src/third_party/rust-toolchain"
+	if [ "$(tc_stamp "$cache/rust-toolchain")" != "$rustrev" ] &&
+		grep -qF "${rustrev:0:9}" "$rt/VERSION" 2>/dev/null &&
+		file -b "$rt/bin/rustc" 2>/dev/null | grep -q aarch64; then
+		say "toolchain: adopting the native rust $rustrev already built in src"
+		tc_install "$rt" "$cache/rust-toolchain"
+		echo "$rustrev" >"$cache/rust-toolchain/.sbxdiff-built"
+	fi
+	if [ "$(tc_stamp "$cache/rust-toolchain")" != "$rustrev" ]; then
 		say "toolchain: rust $rustrev (from source)"
 		(cd "$src" && python3 tools/rust/build_rust.py --entire-toolchain --skip-test)
+		file -b "$src/third_party/rust-toolchain/bin/rustc" | grep -q aarch64 ||
+			die "rust build did not produce a native rustc"
+		tc_install "$src/third_party/rust-toolchain" "$cache/rust-toolchain"
+		echo "$rustrev" >"$cache/rust-toolchain/.sbxdiff-built"
 	fi
-	say "toolchain: native gperf, node $nodever, clang $clangrev, rust $rustrev"
+
+	toolchain_install
+	say "toolchain: native gperf, node $nodever, tsc $tsver, clang $clangrev, rust $rustrev"
+}
+
+# Put the cached native toolchain over whatever the last sync wrote.
+toolchain_install() {
+	arm64_host || return 0
+	local src="$CHROMIUM/src" cache="$TOOLCHAIN_CACHE"
+	tc_install "$cache/gperf" "$src/third_party/gperf/cipd"
+	tc_install "$cache/node" "$src/third_party/node/linux/node-linux-x64"
+	tc_install "$cache/typescript" "$src/third_party/typescript/linux-amd64/src"
+	tc_install "$cache/llvm-build" "$src/third_party/llvm-build/Release+Asserts"
+	tc_install "$cache/rust-toolchain" "$src/third_party/rust-toolchain"
 }
 
 chromium_patched() {
@@ -384,6 +464,7 @@ chromium_build() {
 	depot
 	[ "$(git -C "$CHROMIUM/src" rev-parse HEAD)" = "$CHROMIUM_REV" ] ||
 		die "$CHROMIUM/src is not at the pinned $CHROMIUM_TAG"
+	toolchain_install
 	(cd "$CHROMIUM/src" && autoninja -C "$OUT" chrome)
 	say "built: $(chrome_bin)"
 }

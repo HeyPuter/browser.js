@@ -1,0 +1,7 @@
+# gclient dep names to skip on a Linux arm64 host. CIPD deps only: these
+# resolve no linux-arm64 package and fail the sync. (GCS deps -- clang, rust,
+# node -- cannot be skipped: custom_deps None crashes depot_tools. They are
+# downloaded and then overwritten by `sbxdiff chromium toolchain`'s cache.)
+# Names are as gclient keys them (path:package), specific to chromium/TAG.
+src/third_party/gperf/cipd:infra/3pp/tools/gperf/${platform}
+src/third_party/typescript/linux-amd64/src:chromium/third_party/typescript/linux-amd64
