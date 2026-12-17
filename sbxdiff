@@ -27,6 +27,9 @@ REPO="${SBXDIFF_REPO:-$(default_repo)}"
 TREE="${SBXDIFF_TREE:-$TOOL/tree}"
 CHROMIUM="${SBXDIFF_CHROMIUM:-$(dirname "$TOOL")/chromium}"
 CHROMIUM_TAG="$(cat "$TOOL/chromium/TAG")"
+# The tag's commit. The browser must be exactly this version: every patch
+# hunk was verified against it, and both sides of a run use the one binary.
+CHROMIUM_REV="$(cat "$TOOL/chromium/REVISION")"
 OUT="${SBXDIFF_OUT:-out/sbx}"
 DEPOT_TOOLS="${DEPOT_TOOLS:-$(dirname "$TOOL")/depot_tools}"
 RUNWAY="packages/scramjet/packages/runway"
@@ -265,7 +268,15 @@ EOF
 		say "reverting the patch set before syncing"
 		(cd "$CHROMIUM/src" && git apply -R "$TOOL/chromium/patches/all.patch")
 	fi
-	(cd "$CHROMIUM" && gclient sync --revision "src@refs/tags/$CHROMIUM_TAG" \
+	# A fresh checkout fetches the tag shallowly. Once src exists, sync to the
+	# tag's commit hash instead, and refuse any other version.
+	local rev="refs/tags/$CHROMIUM_TAG"
+	if [ -d "$CHROMIUM/src/.git" ]; then
+		[ "$(git -C "$CHROMIUM/src" rev-parse HEAD)" = "$CHROMIUM_REV" ] ||
+			die "$CHROMIUM/src is not at $CHROMIUM_TAG ($CHROMIUM_REV); refusing to sync over another version"
+		rev="$CHROMIUM_REV"
+	fi
+	(cd "$CHROMIUM" && gclient sync --revision "src@$rev" \
 		--no-history --shallow -j "$(nproc)" "$@")
 }
 
@@ -298,6 +309,8 @@ chromium_gen() {
 
 chromium_build() {
 	depot
+	[ "$(git -C "$CHROMIUM/src" rev-parse HEAD)" = "$CHROMIUM_REV" ] ||
+		die "$CHROMIUM/src is not at the pinned $CHROMIUM_TAG"
 	(cd "$CHROMIUM/src" && autoninja -C "$OUT" chrome)
 	say "built: $(chrome_bin)"
 }
