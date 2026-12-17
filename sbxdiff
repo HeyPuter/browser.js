@@ -293,6 +293,7 @@ GCLIENT
 		say "reverting the patch set before syncing"
 		(cd "$CHROMIUM/src" && git apply -R "$TOOL/chromium/patches/all.patch")
 	fi
+	[ -d "$CHROMIUM/src/.git" ] && toolchain_build_leftovers "$CHROMIUM/src"
 	# A fresh checkout fetches the tag shallowly. Once src exists, sync to the
 	# tag's commit hash instead, and refuse any other version.
 	local rev="refs/tags/$CHROMIUM_TAG"
@@ -305,6 +306,17 @@ GCLIENT
 		--no-history --shallow -j "$(nproc)" "$@")
 	# the sync just put the x64 prebuilts back
 	toolchain_install
+}
+
+# What building the toolchain leaves in src, which gclient would refuse to
+# sync over: host-arm64.patch (build tooling only, needed just while the
+# toolchain builds) and build_rust.py's log.
+toolchain_build_leftovers() {
+	local src="$1"
+	if git -C "$src" apply -R --check "$TOOL/chromium/host-arm64.patch" 2>/dev/null; then
+		git -C "$src" apply -R "$TOOL/chromium/host-arm64.patch"
+	fi
+	rm -f "$src"/third_party/rust-buildlog-*.txt
 }
 
 arm64_host() { [ "$(uname)" = Linux ] && case "$(uname -m)" in aarch64 | arm64) true ;; *) false ;; esac; }
@@ -419,9 +431,9 @@ chromium_toolchain() {
 	local rustrev
 	rustrev="$(sed -n "s/^RUST_REVISION = '\(.*\)'/\1/p" "$src/tools/rust/update_rust.py")"
 	local rt="$src/third_party/rust-toolchain"
-	# rustc built and installed at this revision, native. --entire-toolchain
-	# then adds bindgen (and crubit, gnrt's stdlib rules); bin/bindgen is the
-	# mark that those finished too, so a half-built toolchain is never taken.
+	# rustc built and installed at this revision, native. bindgen and crubit
+	# are built after it; bin/bindgen is the mark that those finished too, so
+	# a half-built toolchain is never taken.
 	rust_built() {
 		grep -qF "${rustrev:0:9}" "$rt/VERSION" 2>/dev/null &&
 			file -bL "$rt/bin/rustc" 2>/dev/null | grep -q aarch64
@@ -451,7 +463,12 @@ chromium_toolchain() {
 		else
 			say "toolchain: rust $rustrev (from source)"
 		fi
-		(cd "$src" && heavy python3 tools/rust/build_rust.py --entire-toolchain --skip-test "${resume[@]}")
+		# --entire-toolchain is these two plus gnrt_stdlib, which only rewrites
+		# the checked-in build/rust/std/rules/BUILD.gn; the pinned checkout's
+		# copy, generated upstream from this same rust revision, is kept.
+		(cd "$src" && heavy python3 tools/rust/build_rust.py --build-bindgen --build-crubit \
+			--skip-test "${resume[@]}")
+		toolchain_build_leftovers "$src"
 		rust_built || die "rust build did not produce a native rustc"
 		file -bL "$rt/bin/bindgen" 2>/dev/null | grep -q aarch64 ||
 			die "rust build did not produce a native bindgen"
