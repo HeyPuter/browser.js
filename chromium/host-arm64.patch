@@ -1,5 +1,5 @@
 diff --git a/tools/rust/build_rust.py b/tools/rust/build_rust.py
-index dad5732f51..8bb60181c4 100755
+index dad5732f51..58b4bc1470 100755
 --- a/tools/rust/build_rust.py
 +++ b/tools/rust/build_rust.py
 @@ -252,6 +252,12 @@ def AddOpenSSLToEnv():
@@ -24,7 +24,24 @@ index dad5732f51..8bb60181c4 100755
      else:
          return 'x86_64-unknown-linux-gnu'
  
-@@ -909,7 +917,9 @@ def main():
+@@ -684,6 +692,16 @@ def BuildLLVMLibraries(skip_checkout, llvm_force_head_revision):
+     if sys.platform.startswith('linux'):
+         build_cmd.append('--without-android')
+         build_cmd.append('--without-fuchsia')
++    if sys.platform.startswith('linux') and platform.machine() in (
++            'aarch64', 'arm64'):
++        # The pinned clang and cmake build.py would download are x86_64-only;
++        # build the host LLVM with the host's own, as the top-level clang
++        # build on this host does.
++        build_cmd += [
++            '--use-system-cmake',
++            '--host-cc', shutil.which('clang') or shutil.which('gcc'),
++            '--host-cxx', shutil.which('clang++') or shutil.which('g++'),
++        ]
+     RunCommand(
+         build_cmd
+         + [
+@@ -909,7 +927,9 @@ def main():
          # Fetch sysroot we build rustc against. This ensures a minimum supported
          # host (not Chromium target). Since the rustc linux package is for
          # x86_64 only, that is the sole needed sysroot.
