@@ -1,0 +1,4 @@
+# CIPD packages with no linux-arm64 build at this tag, as they appear in an
+# ensure file (package name with ${platform} unexpanded). The native toolchain
+# step builds each from source at the same version.
+infra/3pp/tools/gperf/${platform}

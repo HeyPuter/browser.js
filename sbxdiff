@@ -260,27 +260,12 @@ chromium_sync() {
 	depot
 	mkdir -p "$CHROMIUM"
 	if [ ! -f "$CHROMIUM/.gclient" ]; then
-		local custom_deps=""
-		if arm64_host; then
-			# No linux-arm64 prebuilt exists for these at this tag;
-			# `sbxdiff chromium toolchain` provides native ones at the same
-			# versions. Not llvm_force_head_revision / rust_force_head_revision:
-			# those build tip-of-tree, a different compiler from the tag's.
-			local d
-			while IFS= read -r d; do
-				case "$d" in "" | "#"*) continue ;; esac
-				custom_deps="$custom_deps
-      \"$d\": None,"
-			done <"$TOOL/chromium/arm64-custom-deps"
-		fi
 		cat >"$CHROMIUM/.gclient" <<GCLIENT
 solutions = [
   {
     "name": "src",
     "url": "https://chromium.googlesource.com/chromium/src.git",
     "managed": False,
-    "custom_deps": {$custom_deps
-    },
     "custom_vars": {"checkout_pgo_profiles": False},
   },
 ]
@@ -302,7 +287,15 @@ GCLIENT
 			die "$CHROMIUM/src is not at $CHROMIUM_TAG ($CHROMIUM_REV); refusing to sync over another version"
 		rev="$CHROMIUM_REV"
 	fi
-	(cd "$CHROMIUM" && gclient sync --revision "src@$rev" \
+	# No linux-arm64 build exists of some CIPD packages at this tag, and a
+	# .gclient custom_deps entry cannot remove a CIPD one: chromium/arm64-bin's
+	# cipd leaves out those in chromium/arm64-cipd-skip. `sbxdiff chromium
+	# toolchain` builds them natively, at the same versions. (Not
+	# llvm_force_head_revision / rust_force_head_revision: those build
+	# tip-of-tree, a different compiler from the tag's.)
+	local path="$PATH"
+	arm64_host && path="$TOOL/chromium/arm64-bin:$PATH"
+	(cd "$CHROMIUM" && PATH="$path" DEPOT_TOOLS="$DEPOT_TOOLS" gclient sync --revision "src@$rev" \
 		--no-history --shallow -j "$(nproc)" "$@")
 	# the sync just put the x64 prebuilts back
 	toolchain_install

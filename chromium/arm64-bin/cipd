@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# On a Linux arm64 host, `sbxdiff chromium sync` puts this directory first on
+# PATH. gclient ensures every CIPD package in DEPS, and a .gclient custom_deps
+# entry does not remove a CIPD one; some packages have no linux-arm64 build at
+# all. This drops the packages listed in ../arm64-cipd-skip from the ensure
+# file and runs depot_tools' cipd on the rest. `sbxdiff chromium toolchain`
+# provides native builds of what is skipped, at the same versions.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+skip="$here/../arm64-cipd-skip"
+real="${DEPOT_TOOLS:-}/cipd"
+if [ ! -x "$real" ]; then
+	# the first cipd on PATH that is not this one
+	real="$(IFS=:; for d in $PATH; do
+		[ "$(cd "$d" 2>/dev/null && pwd)" = "$here" ] && continue
+		[ -x "$d/cipd" ] && { echo "$d/cipd"; break; }
+	done)"
+	[ -n "$real" ] || { echo "sbxdiff: no cipd on PATH" >&2; exit 1; }
+fi
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+	if [ "${args[i]}" = -ensure-file ] && [ -f "${args[i + 1]:-}" ]; then
+		f="${args[i + 1]}"
+		filtered="$(mktemp)"
+		trap 'rm -f "$filtered"' EXIT
+		awk -v skip="$skip" '
+			BEGIN { while ((getline l < skip) > 0) if (l !~ /^(#|$)/) drop[l] = 1 }
+			($1 in drop) { print "sbxdiff: arm64: not ensuring " $1 > "/dev/stderr"; next }
+			{ print }' "$f" >"$filtered"
+		args[i + 1]="$filtered"
+	fi
+done
+"$real" "${args[@]}"
