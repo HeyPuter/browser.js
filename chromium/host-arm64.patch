@@ -1,3 +1,26 @@
+diff --git a/tools/rust/build_bindgen.py b/tools/rust/build_bindgen.py
+index 4b3a155b4c..510277096a 100755
+--- a/tools/rust/build_bindgen.py
++++ b/tools/rust/build_bindgen.py
+@@ -76,6 +76,8 @@ def FetchNcurseswLibrary():
+         f'{CIPD_DOWNLOAD_URL}/{NCURSESW_CIPD_LINUX_AMD_PATH}'
+         f'/+/version:2@{NCURSESW_CIPD_LINUX_AMD_VERSION}'
+     )
++    if platform.machine() in ('aarch64', 'arm64'):
++        ncursesw_url = ncursesw_url.replace('linux-amd64', 'linux-arm64')
+ 
+     if os.path.exists(ncursesw_dir):
+         RmTree(ncursesw_dir)
+@@ -160,7 +162,8 @@ def RunCargo(cargo_args):
+ 
+     if sys.platform.startswith('linux'):
+         # We use these flags to avoid linking with the system libstdc++.
+-        sysroot = DownloadDebianSysroot('amd64')
++        sysroot = DownloadDebianSysroot(
++            'arm64' if platform.machine() in ('aarch64', 'arm64') else 'amd64')
+         sysroot_flag = f'--sysroot={sysroot}'
+         env['CFLAGS'] += f' {sysroot_flag}'
+         env['CXXFLAGS'] += f' {sysroot_flag}'
 diff --git a/tools/rust/build_rust.py b/tools/rust/build_rust.py
 index dad5732f51..f63950fc4d 100755
 --- a/tools/rust/build_rust.py

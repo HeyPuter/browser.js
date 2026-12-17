@@ -419,29 +419,43 @@ chromium_toolchain() {
 	local rustrev
 	rustrev="$(sed -n "s/^RUST_REVISION = '\(.*\)'/\1/p" "$src/tools/rust/update_rust.py")"
 	local rt="$src/third_party/rust-toolchain"
-	if [ "$(tc_stamp "$cache/rust-toolchain")" != "$rustrev" ] &&
+	# rustc built and installed at this revision, native. --entire-toolchain
+	# then adds bindgen (and crubit, gnrt's stdlib rules); bin/bindgen is the
+	# mark that those finished too, so a half-built toolchain is never taken.
+	rust_built() {
 		grep -qF "${rustrev:0:9}" "$rt/VERSION" 2>/dev/null &&
-		file -bL "$rt/bin/rustc" 2>/dev/null | grep -q aarch64; then
+			file -bL "$rt/bin/rustc" 2>/dev/null | grep -q aarch64
+	}
+	if [ "$(tc_stamp "$cache/rust-toolchain")" != "$rustrev" ] && rust_built &&
+		file -bL "$rt/bin/bindgen" 2>/dev/null | grep -q aarch64; then
 		say "toolchain: adopting the native rust $rustrev already built in src"
 		tc_install "$rt" "$cache/rust-toolchain"
 		echo "$rustrev" >"$cache/rust-toolchain/.sbxdiff-built"
 	fi
 	if [ "$(tc_stamp "$cache/rust-toolchain")" != "$rustrev" ]; then
-		say "toolchain: rust $rustrev (from source)"
 		# build_rust.py assumes an x86_64 Linux host (stage0 triple, OpenSSL
-		# package, sysroot). host-arm64.patch makes each of those follow
-		# platform.machine(). Build tooling only; the browser is untouched.
+		# package, sysroot, config templates; build_bindgen.py's sysroot and
+		# ncursesw). host-arm64.patch makes each follow platform.machine().
+		# Build tooling only; the browser is untouched.
 		if ! git -C "$src" apply -R --check "$TOOL/chromium/host-arm64.patch" 2>/dev/null; then
 			git -C "$src" apply "$TOOL/chromium/host-arm64.patch"
 		fi
+		local resume=()
 		# its host LLVM (half an hour) survives a failed rust build; reuse it
-		local skipllvm=()
 		[ -x "$src/third_party/rust-toolchain-intermediate/llvm-host-install/bin/llvm-config" ] &&
-			skipllvm=(--skip-llvm-build)
-		(cd "$src" && heavy python3 tools/rust/build_rust.py --entire-toolchain --skip-test "${skipllvm[@]}")
-		file -bL "$src/third_party/rust-toolchain/bin/rustc" | grep -q aarch64 ||
-			die "rust build did not produce a native rustc"
-		tc_install "$src/third_party/rust-toolchain" "$cache/rust-toolchain"
+			resume+=(--skip-llvm-build)
+		if rust_built; then
+			# rustc is installed; only the steps after it (bindgen...) failed
+			say "toolchain: rust $rustrev is built; finishing bindgen, crubit, gnrt"
+			resume+=(--skip-clean --skip-install)
+		else
+			say "toolchain: rust $rustrev (from source)"
+		fi
+		(cd "$src" && heavy python3 tools/rust/build_rust.py --entire-toolchain --skip-test "${resume[@]}")
+		rust_built || die "rust build did not produce a native rustc"
+		file -bL "$rt/bin/bindgen" 2>/dev/null | grep -q aarch64 ||
+			die "rust build did not produce a native bindgen"
+		tc_install "$rt" "$cache/rust-toolchain"
 		echo "$rustrev" >"$cache/rust-toolchain/.sbxdiff-built"
 	fi
 
