@@ -35,6 +35,17 @@ DEPOT_TOOLS="${DEPOT_TOOLS:-$(dirname "$TOOL")/depot_tools}"
 RUNWAY="packages/scramjet/packages/runway"
 
 die() { echo "sbxdiff: $*" >&2; exit 1; }
+
+# SBXDIFF_CPUS=N runs the heavy builds on N cores. x.py, ninja and autoninja
+# size their job counts from the CPUs a process may use, so pinning is the one
+# knob that lowers all of their parallelism, and with it peak memory.
+heavy() {
+	if [ -n "${SBXDIFF_CPUS:-}" ]; then
+		taskset -c "0-$((SBXDIFF_CPUS - 1))" "$@"
+	else
+		"$@"
+	fi
+}
 say() { echo "sbxdiff: $*" >&2; }
 
 chrome_bin() {
@@ -392,7 +403,7 @@ chromium_toolchain() {
 		# targets (use_ml_inliner = host_os == "linux" && is_android), so a
 		# desktop build's code is the same without it, and the TensorFlow wheel
 		# it needs has no linux-aarch64 build.
-		(cd "$src" && python3 tools/clang/scripts/build.py --disable-asserts \
+		(cd "$src" && heavy python3 tools/clang/scripts/build.py --disable-asserts \
 			--without-android --without-fuchsia --use-system-cmake \
 			--with-ml-inliner-model= \
 			--host-cc="$(command -v clang || command -v gcc)" \
@@ -427,7 +438,7 @@ chromium_toolchain() {
 		local skipllvm=()
 		[ -x "$src/third_party/rust-toolchain-intermediate/llvm-host-install/bin/llvm-config" ] &&
 			skipllvm=(--skip-llvm-build)
-		(cd "$src" && python3 tools/rust/build_rust.py --entire-toolchain --skip-test "${skipllvm[@]}")
+		(cd "$src" && heavy python3 tools/rust/build_rust.py --entire-toolchain --skip-test "${skipllvm[@]}")
 		file -bL "$src/third_party/rust-toolchain/bin/rustc" | grep -q aarch64 ||
 			die "rust build did not produce a native rustc"
 		tc_install "$src/third_party/rust-toolchain" "$cache/rust-toolchain"
@@ -481,7 +492,7 @@ chromium_build() {
 	[ "$(git -C "$CHROMIUM/src" rev-parse HEAD)" = "$CHROMIUM_REV" ] ||
 		die "$CHROMIUM/src is not at the pinned $CHROMIUM_TAG"
 	toolchain_install
-	(cd "$CHROMIUM/src" && autoninja -C "$OUT" chrome)
+	(cd "$CHROMIUM/src" && heavy autoninja -C "$OUT" chrome)
 	say "built: $(chrome_bin)"
 }
 
@@ -557,6 +568,7 @@ sbxdiff -- the differential oracle for scramjet, kept off main
         the patched browser, Chromium $CHROMIUM_TAG at $CHROMIUM
 
 environment: SBXDIFF_REPO, SBXDIFF_TREE, SBXDIFF_CHROMIUM, SBXDIFF_OUT,
+             SBXDIFF_CPUS (build on fewer cores, for less memory),
              SBXDIFF_CHROME (binary override), DEPOT_TOOLS
 EOF
 }
