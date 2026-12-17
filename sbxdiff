@@ -381,7 +381,7 @@ chromium_toolchain() {
 	local llvm="$src/third_party/llvm-build/Release+Asserts"
 	if [ "$(tc_stamp "$cache/llvm-build")" != "$clangrev" ] &&
 		grep -qF "$clangrev" "$llvm/cr_build_revision" 2>/dev/null &&
-		file -b "$llvm/bin/clang" 2>/dev/null | grep -q aarch64; then
+		file -bL "$llvm/bin/clang" 2>/dev/null | grep -q aarch64; then
 		say "toolchain: adopting the native clang $clangrev already built in src"
 		tc_install "$llvm" "$cache/llvm-build"
 		echo "$clangrev" >"$cache/llvm-build/.sbxdiff-built"
@@ -397,7 +397,7 @@ chromium_toolchain() {
 			--with-ml-inliner-model= \
 			--host-cc="$(command -v clang || command -v gcc)" \
 			--host-cxx="$(command -v clang++ || command -v g++)")
-		file -b "$src/third_party/llvm-build/Release+Asserts/bin/clang" | grep -q aarch64 ||
+		file -bL "$src/third_party/llvm-build/Release+Asserts/bin/clang" | grep -q aarch64 ||
 			die "clang build did not produce a native clang"
 		tc_install "$src/third_party/llvm-build/Release+Asserts" "$cache/llvm-build"
 		echo "$clangrev" >"$cache/llvm-build/.sbxdiff-built"
@@ -410,7 +410,7 @@ chromium_toolchain() {
 	local rt="$src/third_party/rust-toolchain"
 	if [ "$(tc_stamp "$cache/rust-toolchain")" != "$rustrev" ] &&
 		grep -qF "${rustrev:0:9}" "$rt/VERSION" 2>/dev/null &&
-		file -b "$rt/bin/rustc" 2>/dev/null | grep -q aarch64; then
+		file -bL "$rt/bin/rustc" 2>/dev/null | grep -q aarch64; then
 		say "toolchain: adopting the native rust $rustrev already built in src"
 		tc_install "$rt" "$cache/rust-toolchain"
 		echo "$rustrev" >"$cache/rust-toolchain/.sbxdiff-built"
@@ -418,7 +418,7 @@ chromium_toolchain() {
 	if [ "$(tc_stamp "$cache/rust-toolchain")" != "$rustrev" ]; then
 		say "toolchain: rust $rustrev (from source)"
 		(cd "$src" && python3 tools/rust/build_rust.py --entire-toolchain --skip-test)
-		file -b "$src/third_party/rust-toolchain/bin/rustc" | grep -q aarch64 ||
+		file -bL "$src/third_party/rust-toolchain/bin/rustc" | grep -q aarch64 ||
 			die "rust build did not produce a native rustc"
 		tc_install "$src/third_party/rust-toolchain" "$cache/rust-toolchain"
 		echo "$rustrev" >"$cache/rust-toolchain/.sbxdiff-built"
