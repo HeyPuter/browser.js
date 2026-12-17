@@ -97,8 +97,12 @@ function decodeRewrites(buf: string | Uint8Array): Rewrite[] {
 			const oldLen = u32(cursor);
 			cursor += 4;
 
-			const bytes = new _Uint8Array(oldLen);
-			for (let b = 0; b < oldLen; b++) bytes[b] = sourcemap[cursor + b];
+			// clamped to the buffer, as `subarray` was: past its end an index
+			// reads undefined
+			let have = 0;
+			while (have < oldLen && sourcemap[cursor + have] !== undefined) have++;
+			const bytes = new _Uint8Array(have);
+			for (let b = 0; b < have; b++) bytes[b] = sourcemap[cursor + b];
 			const oldStr = TextDecoder_decode(bytes);
 
 			Array_push(rewrites, { type, start, end, str: oldStr });

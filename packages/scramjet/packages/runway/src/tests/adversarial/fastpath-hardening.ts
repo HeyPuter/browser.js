@@ -243,4 +243,21 @@ button.click();
 runTest(async () => { assertConsistent("id", button.id); assertConsistent("attrs", button.getAttributeNames().map((n) => Array.from(n, (c) => c.codePointAt(0)).join(".")).join(",")); }, true);
 </script>`
 	),
+	// a replacement length the page stretched past the end of the buffer
+	page(
+		"fastpath-hardening-sourcemap-length-past-end",
+		`<script>
+let captured, f;
+Object.defineProperty(Object.prototype, "map", {
+	configurable: true,
+	set(v) {
+		if (ArrayBuffer.isView(v)) { captured = v; v[v.length - 11] = 8; }
+		Object.defineProperty(this, "map", { value: v, writable: true, configurable: true });
+	},
+});
+try { f = eval("(function f(){return import('./x.js')})"); }
+finally { delete Object.prototype.map; if (captured) captured[captured.length - 11] = 7; }
+runTest(async () => { assertConsistent("src", JSON.stringify(f.toString())); }, true);
+</script>`
+	),
 ];
