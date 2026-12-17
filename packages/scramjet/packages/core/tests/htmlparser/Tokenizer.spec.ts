@@ -1,9 +1,10 @@
 // Ported from htmlparser2 v12.0.0 (src/Tokenizer.spec.ts), unchanged apart
-// from the imports. The snapshot file is upstream's, verbatim.
+// from the imports. The snapshot file is upstream's, verbatim. The tokenizer
+// is the Rust one, through a test-only wrapper with upstream's interface.
 import { describe, expect, it } from "vitest";
 import Tokenizer, {
     type Callbacks,
-} from "../../src/shared/htmlparser/Tokenizer";
+} from "./__fixtures__/Tokenizer";
 
 function tokenize(
     data: string | ((tokenizer: Tokenizer, log: unknown[][]) => void),

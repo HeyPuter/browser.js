@@ -57,6 +57,11 @@ export const String_replace = Function_prototype_call.bind(
 export const String_slice = Function_prototype_call.bind(
 	globalThis.String.prototype.slice
 ) as (s: string, start?: number, end?: number) => string;
+/** Absent before ES2024; there is no string it can be trusted to skip then. */
+export const String_isWellFormed: ((s: string) => boolean) | undefined =
+	typeof globalThis.String.prototype.isWellFormed === "function"
+		? Function_prototype_call.bind(globalThis.String.prototype.isWellFormed)
+		: undefined;
 export const String_codePointAt = Function_prototype_call.bind(
 	globalThis.String.prototype.codePointAt
 ) as (s: string, index: number) => number | undefined;
@@ -154,6 +159,33 @@ export const Navigator_userAgentData = (
 	}
 )?.userAgentData;
 export const WebAssembly_Module = globalThis.WebAssembly.Module;
+/**
+ * `WebAssembly.Memory.prototype.buffer`'s getter. It is a new ArrayBuffer
+ * each time the memory grows, and the page could replace the accessor.
+ */
+export const WebAssembly_Memory_buffer = Function_prototype_call.bind(
+	Object_getOwnPropertyDescriptor(
+		globalThis.WebAssembly.Memory.prototype,
+		"buffer"
+	)!.get!
+) as (memory: WebAssembly.Memory) => ArrayBuffer;
+/** Absent in older engines; whatever uses it frees things by hand as well. */
+export const FinalizationRegistry:
+	| typeof globalThis.FinalizationRegistry
+	| undefined = globalThis.FinalizationRegistry;
+export const FinalizationRegistry_register = FinalizationRegistry
+	? (Function_prototype_call.bind(FinalizationRegistry.prototype.register) as (
+			registry: FinalizationRegistry<unknown>,
+			target: WeakKey,
+			held: unknown,
+			token?: WeakKey
+		) => void)
+	: undefined;
+export const FinalizationRegistry_unregister = FinalizationRegistry
+	? (Function_prototype_call.bind(
+			FinalizationRegistry.prototype.unregister
+		) as (registry: FinalizationRegistry<unknown>, token: WeakKey) => boolean)
+	: undefined;
 // taken before page code runs: `self` is [Replaceable] on a window, so a page
 // can shadow it. the Location itself is [LegacyUnforgeable]. undefined outside
 // a browser (the rewriter's node tests)
@@ -214,6 +246,9 @@ export const Array_includes = Function_prototype_call.bind(
 	globalThis.Array.prototype.includes
 ) as <T>(array: ArrayOf<T>, search: unknown, from?: number) => boolean;
 export const Uint16Array = globalThis.Uint16Array;
+export const Int32Array = globalThis.Int32Array;
+/** The constructor itself; `_Uint8Array` is the wrapped one. */
+export const Uint8Array = globalThis.Uint8Array;
 export const Array_from = globalThis.Array.from;
 export const Array_isArray = globalThis.Array.isArray;
 export const Array_of = globalThis.Array.of;
@@ -300,6 +335,9 @@ export const JSON_stringify = globalThis.JSON.stringify;
 
 const textEncoder = new TextEncoder();
 export const TextEncoder_encode = textEncoder.encode.bind(textEncoder);
+export const TextEncoder_encodeInto = textEncoder.encodeInto.bind(
+	textEncoder
+) as (source: string, destination: Uint8Array) => TextEncoderEncodeIntoResult;
 
 const textDecoder = new TextDecoder();
 export const TextDecoder_decode = textDecoder.decode.bind(textDecoder);

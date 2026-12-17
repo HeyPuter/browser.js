@@ -9,6 +9,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::jsr::{WasmUrlRewriter, get_url_rewriter, scramtag};
 
+mod html;
 mod jsr;
 
 #[wasm_bindgen]

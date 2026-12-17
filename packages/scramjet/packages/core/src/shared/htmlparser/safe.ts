@@ -64,6 +64,16 @@ export function nullArray<T>(items: T[] = []): NullArray<T> {
 }
 
 /**
+ * `Array_push(array, item)`, for a {@link NullArray}. With no prototype to
+ * find a setter on, storing at `length` is the same, and stays on V8's fast
+ * path, which a call-bound `push` on an array without `Array.prototype`
+ * doesn't.
+ */
+export function push<T>(array: NullArray<T>, item: T): void {
+	array[array.length] = item;
+}
+
+/**
  * A frozen, prototype-less array of numbers - stands in for the tokenizer's
  * `Uint8Array` sequences, whose `length` is a getter on the page's
  * `%TypedArray%.prototype`.

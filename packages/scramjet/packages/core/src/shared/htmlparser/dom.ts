@@ -11,8 +11,6 @@
  * is a {@link NullArray}; see safe.ts for why.
  */
 import {
-	Array_pop,
-	Array_push,
 	Array_splice,
 	Array_unshift,
 	Object_setPrototypeOf,
@@ -22,6 +20,7 @@ import {
 	type NullRecord,
 	type NullArray,
 	nullArray,
+	push,
 	toNullRecord,
 } from "./safe";
 
@@ -88,7 +87,7 @@ abstract class NodeWithChildren extends Node {
 	append(nodes: ArrayLike<ChildNode>): void {
 		for (let index = 0; index < nodes.length; index++) {
 			nodes[index].parent = this as NodeWithChildren as ParentNode;
-			Array_push(this.children, nodes[index]);
+			push(this.children, nodes[index]);
 		}
 	}
 
@@ -177,13 +176,14 @@ export class DomBuilder implements Partial<Handler> {
 
 	onclosetag(): void {
 		this.lastNode = null;
-		Array_pop(this.tagStack);
+		const { tagStack } = this;
+		if (tagStack.length > 0) tagStack.length--;
 	}
 
 	onopentag(name: string, attribs: NullRecord<string>): void {
 		const element = new Element(name, attribs);
 		this.addNode(element);
-		Array_push(this.tagStack, element);
+		push(this.tagStack, element);
 	}
 
 	ontext(data: string): void {
@@ -232,7 +232,7 @@ export class DomBuilder implements Partial<Handler> {
 	private addNode(node: ChildNode): void {
 		const parent = this.tagStack[this.tagStack.length - 1];
 		node.parent = parent;
-		Array_push(parent.children, node);
+		push(parent.children, node);
 		this.lastNode = null;
 	}
 }
