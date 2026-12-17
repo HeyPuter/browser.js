@@ -176,6 +176,49 @@ delete Object.prototype[hash];
 runTest(async () => { assertConsistent("hits", hits); }, true);
 </script>`
 	),
+
+	// a forwarding formatter that redacts names
+	page(
+		"pst-deferred-redacting-wrapper-source",
+		`<script>
+Object.defineProperty(Error, "prepareStackTrace", {
+	configurable: true,
+	value(_e, sites) {
+		return sites.map((s) => ({
+			getScriptHash: () => s.getScriptHash(),
+			getScriptNameOrSourceURL: () => "redacted.js",
+		}));
+	},
+});
+runTest(async () => {
+	const ok = await new Promise((r) => {
+		addEventListener("message", (e) => { if (e.data === "ready") r(e.source === frames[0]); });
+		document.documentElement.appendChild(Object.assign(document.createElement("iframe"), { src: "/child" }));
+	});
+	assertConsistent("source-is-child", ok);
+}, true);
+</script>`
+	),
+	// a lookup asks a page's frame for nothing but what it always asked
+	page(
+		"pst-deferred-wrapper-name-not-read",
+		`<script>
+let reads = 0;
+Object.defineProperty(Error, "prepareStackTrace", {
+	configurable: true,
+	value(_e, sites) {
+		return sites.map((s) => ({
+			getScriptHash: () => s.getScriptHash(),
+			getScriptNameOrSourceURL() { reads++; return s.getScriptNameOrSourceURL(); },
+		}));
+	},
+});
+addEventListener("message", () => {});
+postMessage("ping", "*");
+delete Error.prepareStackTrace;
+runTest(async () => { assertConsistent("reads", reads); }, true);
+</script>`
+	),
 ];
 
 export default [...h1, ...codex, ...round2];
