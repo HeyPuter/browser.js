@@ -482,6 +482,12 @@ toolchain_install() {
 	tc_install "$cache/typescript" "$src/third_party/typescript/linux-amd64/src"
 	tc_install "$cache/llvm-build" "$src/third_party/llvm-build/Release+Asserts"
 	tc_install "$cache/rust-toolchain" "$src/third_party/rust-toolchain"
+	# crubit's C++-from-Rust step formats the headers it generates with
+	# buildtools/linux64-format/clang-format, an x64 binary. Use the native
+	# one from the clang above; it changes the headers' whitespace at most.
+	if [ -d "$src/buildtools/linux64-format" ]; then
+		install -m 755 "$cache/llvm-build/bin/clang-format" "$src/buildtools/linux64-format/clang-format"
+	fi
 }
 
 chromium_patched() {
@@ -508,6 +514,11 @@ chromium_gen() {
 	depot
 	local args
 	args="$(grep -v '^\s*#' "$TOOL/chromium/args.gn" | sed '/^\s*$/d')"
+	# mold, Chromium's default Linux linker, comes only as an x64 prebuilt.
+	# On arm64 link with the native lld from the toolchain step, the linker
+	# Chromium itself uses wherever mold is off (official builds, sanitizers).
+	arm64_host && args="$args
+use_mold = false"
 	(cd "$CHROMIUM/src" && gn gen "$OUT" --args="$args")
 }
 
