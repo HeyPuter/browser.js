@@ -1,0 +1,37 @@
+diff --git a/tools/rust/build_rust.py b/tools/rust/build_rust.py
+index dad5732f51..8bb60181c4 100755
+--- a/tools/rust/build_rust.py
++++ b/tools/rust/build_rust.py
+@@ -252,6 +252,12 @@ def AddOpenSSLToEnv():
+             f'{CIPD_DOWNLOAD_URL}/{OPENSSL_CIPD_WIN_AMD_PATH}'
+             f'/+/version:2@{OPENSSL_CIPD_WIN_AMD_VERSION}'
+         )
++    elif platform.machine() in ('aarch64', 'arm64'):
++        ssl_url = (
++            f'{CIPD_DOWNLOAD_URL}/'
++            f'{OPENSSL_CIPD_LINUX_AMD_PATH.replace("linux-amd64", "linux-arm64")}'
++            f'/+/version:2@{OPENSSL_CIPD_LINUX_AMD_VERSION}'
++        )
+     else:
+         ssl_url = (
+             f'{CIPD_DOWNLOAD_URL}/{OPENSSL_CIPD_LINUX_AMD_PATH}'
+@@ -658,6 +664,8 @@ def RustTargetTriple():
+             return 'x86_64-apple-darwin'
+     elif sys.platform == 'win32':
+         return 'x86_64-pc-windows-msvc'
++    elif platform.machine() in ('aarch64', 'arm64'):
++        return 'aarch64-unknown-linux-gnu'
+     else:
+         return 'x86_64-unknown-linux-gnu'
+ 
+@@ -909,7 +917,9 @@ def main():
+         # Fetch sysroot we build rustc against. This ensures a minimum supported
+         # host (not Chromium target). Since the rustc linux package is for
+         # x86_64 only, that is the sole needed sysroot.
+-        debian_sysroot = DownloadDebianSysroot('amd64', args.skip_checkout)
++        debian_sysroot = DownloadDebianSysroot(
++            'arm64' if platform.machine() in ('aarch64', 'arm64') else 'amd64',
++            args.skip_checkout)
+ 
+     # Require zlib compression.
+     if sys.platform == 'win32':
