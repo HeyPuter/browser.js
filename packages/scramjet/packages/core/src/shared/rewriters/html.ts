@@ -160,11 +160,16 @@ export class IncrementalHtmlRewriter {
 			return "";
 		}
 
-		if (html) {
-			this.parser.write(html);
-		}
+		try {
+			if (html) {
+				this.parser.write(html);
+			}
 
-		this.parser.end();
+			this.parser.end();
+		} finally {
+			// the parser's Rust half is freed now rather than when it's collected
+			this.parser.dispose();
+		}
 		this.ended = true;
 
 		return this.flush();

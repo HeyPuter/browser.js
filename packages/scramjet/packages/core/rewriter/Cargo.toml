@@ -1,5 +1,5 @@
 [workspace]
-members = ["transform", "js", "native", "wasm", "coverage-macro"]
+members = ["transform", "js", "html", "native", "wasm", "coverage-macro"]
 resolver = "2"
 
 [profile.release]

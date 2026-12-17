@@ -195,8 +195,8 @@ export default definePackage(import.meta.dirname, {
 		wasm: {
 			desc: "compile the rust rewriter to wasm",
 			inputs: [
-				"rewriter/{transform,js,wasm,coverage-macro}/**/*.rs",
-				"rewriter/{transform,js,wasm,coverage-macro,native}/Cargo.toml",
+				"rewriter/{transform,js,wasm,html,coverage-macro}/**/*.rs",
+				"rewriter/{transform,js,wasm,html,coverage-macro,native}/Cargo.toml",
 				"rewriter/Cargo.toml",
 				"rewriter/Cargo.lock",
 				"rewriter/rust-toolchain.toml",
@@ -251,6 +251,8 @@ export default definePackage(import.meta.dirname, {
 		},
 		test: {
 			desc: "vitest unit tests",
+			// the htmlparser specs run the Rust parser, from rewriter/wasm/out
+			deps: [":wasm"],
 			persistent: true,
 			run: (ctx) => ctx.sh`pnpm exec vitest run ${ctx.args}`,
 		},

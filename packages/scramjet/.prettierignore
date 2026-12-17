@@ -7,9 +7,6 @@ chobitsu/
 playwright/
 
 # vendored from upstream; kept in upstream's formatting so fixes can be diffed and backported
-packages/core/src/shared/htmlparser/Tokenizer.ts
-packages/core/src/shared/htmlparser/Parser.ts
-packages/core/src/shared/htmlparser/decode*.ts
 packages/core/tests/htmlparser/Tokenizer.spec.ts
 packages/core/tests/htmlparser/Parser.spec.ts
 packages/core/tests/htmlparser/Parser.events.spec.ts

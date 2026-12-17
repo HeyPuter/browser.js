@@ -18,6 +18,11 @@ export { render } from "./serializer";
  */
 export function parseDocument(data: string, options?: ParserOptions): Document {
 	const builder = new DomBuilder();
-	new Parser(builder, options).end(data);
+	const parser = new Parser(builder, options);
+	try {
+		parser.end(data);
+	} finally {
+		parser.dispose();
+	}
 	return builder.root;
 }
