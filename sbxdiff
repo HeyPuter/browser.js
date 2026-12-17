@@ -324,6 +324,7 @@ chromium_toolchain() {
 	arm64_host || { say "not an arm64 Linux host; the prebuilt toolchain is used"; return 0; }
 	local src="$CHROMIUM/src" work="$CHROMIUM/toolchain-src" cache="$TOOLCHAIN_CACHE" jobs
 	jobs="$(nproc)"
+	depot # the toolchain scripts call vpython3
 	mkdir -p "$work" "$cache"
 
 	# gperf, for Blink's generated hash tables
@@ -387,8 +388,13 @@ chromium_toolchain() {
 	fi
 	if [ "$(tc_stamp "$cache/llvm-build")" != "$clangrev" ]; then
 		say "toolchain: clang $clangrev (from source)"
+		# --with-ml-inliner-model= (none): the model is only used for Android
+		# targets (use_ml_inliner = host_os == "linux" && is_android), so a
+		# desktop build's code is the same without it, and the TensorFlow wheel
+		# it needs has no linux-aarch64 build.
 		(cd "$src" && python3 tools/clang/scripts/build.py --disable-asserts \
 			--without-android --without-fuchsia --use-system-cmake \
+			--with-ml-inliner-model= \
 			--host-cc="$(command -v clang || command -v gcc)" \
 			--host-cxx="$(command -v clang++ || command -v g++)")
 		file -b "$src/third_party/llvm-build/Release+Asserts/bin/clang" | grep -q aarch64 ||
