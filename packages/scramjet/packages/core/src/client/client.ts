@@ -339,26 +339,19 @@ function findBox(global: Window, seen: Window[]): SingletonBox | null {
  *
  * Typed as `typeof Window` so members still check against lib.dom.
  *
- * `super.x` does not work in one of these, in two independent ways, so reach
- * the native through `new client.native.window(this)` instead:
+ * Reach a native through `new client.native.window(this)`, not `super.x`. The
+ * members have to be `static` (see `Intercept`: a global has no `.prototype`
+ * for the instance half to be written to), and `super` in a static resolves
+ * against the base's *static* side. That is `typeof Window`, which carries
+ * `prototype` and a construct signature and none of Window's IDL members - so
+ * `super.origin` is a type error. `Document.parseHTMLUnsafe` reads fine as
+ * `super.parseHTMLUnsafe` because it genuinely is a static in lib.dom; nothing
+ * on the global is.
  *
- *   - Its members have to be `static` (see `Intercept`: a global has no
- *     `.prototype` for the instance half to be written to), and `super` in a
- *     static resolves against the base's *static* side. That is
- *     `typeof Window`, which carries `prototype` and a construct signature and
- *     none of Window's IDL members - so `super.origin` is a type error.
- *     `Document.parseHTMLUnsafe` reads fine as `super.parseHTMLUnsafe` because
- *     it genuinely is a static in lib.dom; nothing on the global is.
- *   - `Intercept` builds the fake `super` object from the global's *own*
- *     descriptors only. WebIDL puts a [Global] interface's members on the
- *     global object itself, and Blink does that for a window - but a worker's
- *     go on `WorkerGlobalScope.prototype`, which is not walked. So in a worker
- *     `super.x` is `undefined` and silently does nothing, which is the worse
- *     of the two failures.
- *
- * `client.native.window` has neither problem: `saveNatives` builds it by
- * walking the whole prototype chain, and passing `this` keeps the receiver the
- * page used, so the native's own brand check still runs.
+ * `client.native.window` is built by walking the global's whole prototype
+ * chain - a worker's members are on `WorkerGlobalScope.prototype`, not the
+ * global - and passing `this` keeps the receiver the page used, so the
+ * native's own brand check still runs.
  */
 export const GlobalScope = class {} as unknown as typeof Window;
 

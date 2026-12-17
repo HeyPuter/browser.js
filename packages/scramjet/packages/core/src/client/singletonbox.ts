@@ -3,6 +3,7 @@ import { ScramjetClient } from "./client";
 import { SourceMaps } from "./shared/sourcemaps";
 import { ScriptRealm } from "./shared/incumbency";
 import type { CallSite } from "@/shared/incumbency";
+import type { NullArray } from "@/shared/htmlparser/safe";
 import {
 	Object_getOwnPropertyNames,
 	Object_getOwnPropertyDescriptor,
@@ -186,7 +187,8 @@ export class SingletonBox {
 	 * script's hash is a digest of its whole source, so it is only taken when
 	 * a lookup meets a frame from a script of the same name.
 	 */
-	scriptpending: Record<string, [CallSite, string][]> = Object_create(null);
+	scriptpending: Record<string, NullArray<[CallSite, string]>> =
+		Object_create(null);
 
 	/**
 	 * `stamp` and `lazystamp` mode's incumbent: the realm of the innermost
