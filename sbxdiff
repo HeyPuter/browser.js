@@ -469,6 +469,26 @@ chromium_toolchain() {
 		echo "$rustrev" >"$cache/rust-toolchain/.sbxdiff-built"
 	fi
 
+	# libclang, which V8's metagen loads through python's clang.cindex. DEPS
+	# fetches it as rust-libclang-<rust>-<clang>, x64 only; package_rust.py
+	# makes that package from the rust build's host LLVM, so make the same
+	# files from the same build: lib/libclang.so, include/clang-c, cindex.
+	local lcrev="$rustrev-$clangrev"
+	if [ "$(tc_stamp "$cache/llvm-libclang")" != "$lcrev" ]; then
+		local hi="$src/third_party/rust-toolchain-intermediate/llvm-host-install"
+		local py="$src/third_party/llvm/clang/bindings/python/clang"
+		file -bL "$hi/lib/libclang.so" 2>/dev/null | grep -q aarch64 ||
+			die "no native libclang in $hi (rebuild rust: rm $cache/rust-toolchain/.sbxdiff-built)"
+		say "toolchain: libclang from the rust host LLVM ($clangrev)"
+		rm -rf "$cache/llvm-libclang"
+		mkdir -p "$cache/llvm-libclang/lib" "$cache/llvm-libclang/include" \
+			"$cache/llvm-libclang/bindings/python/clang"
+		cp -L "$hi/lib/libclang.so" "$cache/llvm-libclang/lib/libclang.so"
+		cp -a "$hi/include/clang-c" "$cache/llvm-libclang/include/"
+		cp "$py/cindex.py" "$py/__init__.py" "$cache/llvm-libclang/bindings/python/clang/"
+		echo "$lcrev" >"$cache/llvm-libclang/.sbxdiff-built"
+	fi
+
 	toolchain_install
 	say "toolchain: native gperf, node $nodever, tsc $tsver, clang $clangrev, rust $rustrev"
 }
@@ -482,6 +502,7 @@ toolchain_install() {
 	tc_install "$cache/typescript" "$src/third_party/typescript/linux-amd64/src"
 	tc_install "$cache/llvm-build" "$src/third_party/llvm-build/Release+Asserts"
 	tc_install "$cache/rust-toolchain" "$src/third_party/rust-toolchain"
+	tc_install "$cache/llvm-libclang" "$src/third_party/llvm-libclang"
 	# crubit's C++-from-Rust step formats the headers it generates with
 	# buildtools/linux64-format/clang-format, an x64 binary. Use the native
 	# one from the clang above; it changes the headers' whitespace at most.
