@@ -320,7 +320,6 @@
 		"integrity-fetch",
 		"integrity-mutation-observer",
 		"integrity-xpath",
-		"location-ancestororigins",
 		"location-own-property-names",
 		"longtail-api-performance-navigation-tojson-name",
 		"longtail-api-protocol-register-cross-origin-template",
