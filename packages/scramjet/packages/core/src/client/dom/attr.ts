@@ -240,6 +240,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			},
 		});
 		client.box.attributeMapTargets.set(wrapper, map);
+		client.box.receiverTargets.set(wrapper, map);
 
 		return wrapper;
 	};
