@@ -1,5 +1,5 @@
 diff --git a/base/rand_util_posix.cc b/base/rand_util_posix.cc
-index 6560a29287de4..74ef09f2bf404 100644
+index 6560a29287..74ef09f2bf 100644
 --- a/base/rand_util_posix.cc
 +++ b/base/rand_util_posix.cc
 @@ -2,18 +2,29 @@
@@ -236,10 +236,10 @@ index 6560a29287de4..74ef09f2bf404 100644
    static NoDestructor<URandomFd> urandom_fd;
 diff --git a/base/sbxdiff_observable_clock.cc b/base/sbxdiff_observable_clock.cc
 new file mode 100644
-index 0000000000000..0e831dcbc5b6c
+index 0000000000..a588f7228b
 --- /dev/null
 +++ b/base/sbxdiff_observable_clock.cc
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,182 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -252,6 +252,7 @@ index 0000000000000..0e831dcbc5b6c
 +#include <unistd.h>
 +
 +#include <atomic>
++#include <cstdint>
 +#include <cstdlib>
 +#include <map>
 +#include <string_view>
@@ -423,16 +424,18 @@ index 0000000000000..0e831dcbc5b6c
 +}  // namespace base::sbxdiff
 diff --git a/base/sbxdiff_observable_clock.h b/base/sbxdiff_observable_clock.h
 new file mode 100644
-index 0000000000000..7658ef4226935
+index 0000000000..b50f9e0831
 --- /dev/null
 +++ b/base/sbxdiff_observable_clock.h
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,89 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#ifndef BASE_SBXDIFF_OBSERVABLE_CLOCK_H_
 +#define BASE_SBXDIFF_OBSERVABLE_CLOCK_H_
++
++#include <cstdint>
 +
 +#include "base/base_export.h"
 +#include "base/time/time.h"
@@ -516,7 +519,7 @@ index 0000000000000..7658ef4226935
 +#endif  // BASE_SBXDIFF_OBSERVABLE_CLOCK_H_
 diff --git a/base/sbxdiff_rand_stream.h b/base/sbxdiff_rand_stream.h
 new file mode 100644
-index 0000000000000..34770c37c6347
+index 0000000000..34770c37c6
 --- /dev/null
 +++ b/base/sbxdiff_rand_stream.h
 @@ -0,0 +1,104 @@
@@ -625,7 +628,7 @@ index 0000000000000..34770c37c6347
 +
 +#endif  // BASE_SBXDIFF_RAND_STREAM_H_
 diff --git a/content/browser/service_host/utility_process_host.cc b/content/browser/service_host/utility_process_host.cc
-index 1be5471d94789..aa2b4e2c77066 100644
+index 1be5471d94..aa2b4e2c77 100644
 --- a/content/browser/service_host/utility_process_host.cc
 +++ b/content/browser/service_host/utility_process_host.cc
 @@ -486,6 +486,14 @@ bool UtilityProcessHost::StartProcess() {
@@ -644,7 +647,7 @@ index 1be5471d94789..aa2b4e2c77066 100644
    // Propagate WebNN-specific switches to the compiler process regardless of
    // sandbox type, since sandbox may be overridden by
 diff --git a/gin/v8_platform.cc b/gin/v8_platform.cc
-index d68dd800adaee..acde0f59b8f05 100644
+index d68dd800ad..acde0f59b8 100644
 --- a/gin/v8_platform.cc
 +++ b/gin/v8_platform.cc
 @@ -7,6 +7,7 @@
@@ -690,7 +693,7 @@ index d68dd800adaee..acde0f59b8f05 100644
  
  v8::TracingController* V8Platform::GetTracingController() {
 diff --git a/services/network/mdns_responder.cc b/services/network/mdns_responder.cc
-index 327e0bb19d0b6..ad35bb83d133b 100644
+index 327e0bb19d..ad35bb83d1 100644
 --- a/services/network/mdns_responder.cc
 +++ b/services/network/mdns_responder.cc
 @@ -13,6 +13,7 @@
@@ -715,7 +718,7 @@ index 327e0bb19d0b6..ad35bb83d133b 100644
    }
  };
 diff --git a/services/network/p2p/socket_udp.cc b/services/network/p2p/socket_udp.cc
-index 2590a4d0fb80f..d36488113a424 100644
+index 2590a4d0fb..d36488113a 100644
 --- a/services/network/p2p/socket_udp.cc
 +++ b/services/network/p2p/socket_udp.cc
 @@ -7,6 +7,8 @@
@@ -755,7 +758,7 @@ index 2590a4d0fb80f..d36488113a424 100644
    DCHECK_LE(min_port, max_port);
  
 diff --git a/third_party/blink/renderer/core/dom/events/event.cc b/third_party/blink/renderer/core/dom/events/event.cc
-index 344a224b9acdf..a36f39a109fce 100644
+index 344a224b9a..a36f39a109 100644
 --- a/third_party/blink/renderer/core/dom/events/event.cc
 +++ b/third_party/blink/renderer/core/dom/events/event.cc
 @@ -21,6 +21,8 @@
@@ -808,7 +811,7 @@ index 344a224b9acdf..a36f39a109fce 100644
    if (auto* window = LocalDOMWindow::From(script_state)) {
      Performance* performance = DOMWindowPerformance::performance(*window);
 diff --git a/third_party/blink/renderer/core/dom/events/event.h b/third_party/blink/renderer/core/dom/events/event.h
-index 746f50231784f..917fc810f751c 100644
+index 746f502317..917fc810f7 100644
 --- a/third_party/blink/renderer/core/dom/events/event.h
 +++ b/third_party/blink/renderer/core/dom/events/event.h
 @@ -31,6 +31,7 @@
@@ -838,7 +841,7 @@ index 746f50231784f..917fc810f751c 100644
  
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/page/page.cc b/third_party/blink/renderer/core/page/page.cc
-index d8b7ffcdccf7c..5b3f4053abba0 100644
+index d8b7ffcdcc..5b3f4053ab 100644
 --- a/third_party/blink/renderer/core/page/page.cc
 +++ b/third_party/blink/renderer/core/page/page.cc
 @@ -21,6 +21,12 @@
@@ -924,7 +927,7 @@ index d8b7ffcdccf7c..5b3f4053abba0 100644
    UpdateColorProviders(color_provider_colors &&
                                 !color_provider_colors->IsEmpty()
 diff --git a/third_party/blink/renderer/core/scheduler/dom_timer.cc b/third_party/blink/renderer/core/scheduler/dom_timer.cc
-index 6b5d77cc149a7..419195fcc1511 100644
+index 6b5d77cc14..419195fcc1 100644
 --- a/third_party/blink/renderer/core/scheduler/dom_timer.cc
 +++ b/third_party/blink/renderer/core/scheduler/dom_timer.cc
 @@ -25,9 +25,18 @@
@@ -1059,7 +1062,7 @@ index 6b5d77cc149a7..419195fcc1511 100644
    DCHECK(context);
    DOMTimerCoordinator::From(*context).SetTimerNestingLevel(nesting_level_);
 diff --git a/third_party/blink/renderer/core/scheduler/dom_timer.h b/third_party/blink/renderer/core/scheduler/dom_timer.h
-index 481a53785faea..71dd3e5d02432 100644
+index 481a53785f..71dd3e5d02 100644
 --- a/third_party/blink/renderer/core/scheduler/dom_timer.h
 +++ b/third_party/blink/renderer/core/scheduler/dom_timer.h
 @@ -113,6 +113,12 @@ class CORE_EXPORT DOMTimer final : public GarbageCollected<DOMTimer>,
@@ -1076,7 +1079,7 @@ index 481a53785faea..71dd3e5d02432 100644
    Member<ScheduledAction> action_;
    SEQUENCE_CHECKER(sequence_checker_);
 diff --git a/third_party/blink/renderer/core/timing/memory_info.cc b/third_party/blink/renderer/core/timing/memory_info.cc
-index b17ada56e6d93..6e579d5a31e87 100644
+index b17ada56e6..6e579d5a31 100644
 --- a/third_party/blink/renderer/core/timing/memory_info.cc
 +++ b/third_party/blink/renderer/core/timing/memory_info.cc
 @@ -30,6 +30,8 @@
@@ -1105,7 +1108,7 @@ index b17ada56e6d93..6e579d5a31e87 100644
  static constexpr base::TimeDelta kFiftyMs = base::Milliseconds(50);
  
 diff --git a/third_party/blink/renderer/core/timing/memory_info.h b/third_party/blink/renderer/core/timing/memory_info.h
-index 0f08bd3b9d1fd..b67bc51e38a03 100644
+index 0f08bd3b9d..b67bc51e38 100644
 --- a/third_party/blink/renderer/core/timing/memory_info.h
 +++ b/third_party/blink/renderer/core/timing/memory_info.h
 @@ -62,9 +62,31 @@ class CORE_EXPORT MemoryInfo final : public ScriptWrappable {
@@ -1144,7 +1147,7 @@ index 0f08bd3b9d1fd..b67bc51e38a03 100644
   private:
    FRIEND_TEST_ALL_PREFIXES(MemoryInfoTest, Bucketized);
 diff --git a/third_party/blink/renderer/core/timing/performance.cc b/third_party/blink/renderer/core/timing/performance.cc
-index cfc4a252cbed0..bbc680b870b89 100644
+index cfc4a252cb..bbc680b870 100644
 --- a/third_party/blink/renderer/core/timing/performance.cc
 +++ b/third_party/blink/renderer/core/timing/performance.cc
 @@ -30,6 +30,7 @@
@@ -1295,7 +1298,7 @@ index cfc4a252cbed0..bbc680b870b89 100644
  }
  
 diff --git a/third_party/blink/renderer/core/timing/performance.h b/third_party/blink/renderer/core/timing/performance.h
-index 3520a1327cc08..bd8a1b6b1a059 100644
+index 3520a1327c..bd8a1b6b1a 100644
 --- a/third_party/blink/renderer/core/timing/performance.h
 +++ b/third_party/blink/renderer/core/timing/performance.h
 @@ -134,6 +134,10 @@ class CORE_EXPORT Performance : public EventTarget {
@@ -1322,7 +1325,7 @@ index 3520a1327cc08..bd8a1b6b1a059 100644
    // with optional filtering options is enabled by default.
    PerformanceEntryVector getEntries();
 diff --git a/third_party/blink/renderer/core/timing/performance_resource_timing.cc b/third_party/blink/renderer/core/timing/performance_resource_timing.cc
-index 4809ecca7e415..4450671b14ec9 100644
+index 4809ecca7e..4450671b14 100644
 --- a/third_party/blink/renderer/core/timing/performance_resource_timing.cc
 +++ b/third_party/blink/renderer/core/timing/performance_resource_timing.cc
 @@ -31,6 +31,10 @@
@@ -1500,7 +1503,7 @@ index 4809ecca7e415..4450671b14ec9 100644
  }
  
 diff --git a/third_party/blink/renderer/core/timing/time_clamper.cc b/third_party/blink/renderer/core/timing/time_clamper.cc
-index f99c122e05f37..926c4b8699722 100644
+index f99c122e05..926c4b8699 100644
 --- a/third_party/blink/renderer/core/timing/time_clamper.cc
 +++ b/third_party/blink/renderer/core/timing/time_clamper.cc
 @@ -6,6 +6,7 @@
@@ -1537,7 +1540,7 @@ index f99c122e05f37..926c4b8699722 100644
  // This is using int64 for timestamps, because https://bit.ly/doubles-are-bad
  base::TimeDelta TimeClamper::ClampTimeResolution(
 diff --git a/third_party/blink/renderer/core/timing/window_performance.cc b/third_party/blink/renderer/core/timing/window_performance.cc
-index 6a4eb589f76af..cf76c4dcff5c3 100644
+index 6a4eb589f7..cf76c4dcff 100644
 --- a/third_party/blink/renderer/core/timing/window_performance.cc
 +++ b/third_party/blink/renderer/core/timing/window_performance.cc
 @@ -31,6 +31,8 @@
@@ -1567,7 +1570,7 @@ index 6a4eb589f76af..cf76c4dcff5c3 100644
    return loader->GetTiming().ReferenceMonotonicTime();
  }
 diff --git a/third_party/blink/renderer/modules/crypto/crypto.cc b/third_party/blink/renderer/modules/crypto/crypto.cc
-index a5b1cc0f554cf..efe6668d6c33e 100644
+index a5b1cc0f55..efe6668d6c 100644
 --- a/third_party/blink/renderer/modules/crypto/crypto.cc
 +++ b/third_party/blink/renderer/modules/crypto/crypto.cc
 @@ -28,6 +28,9 @@
@@ -1619,7 +1622,7 @@ index a5b1cc0f554cf..efe6668d6c33e 100644
  }
  
 diff --git a/third_party/blink/renderer/modules/crypto/crypto.h b/third_party/blink/renderer/modules/crypto/crypto.h
-index 25196b6178be3..2de934af17890 100644
+index 25196b6178..2de934af17 100644
 --- a/third_party/blink/renderer/modules/crypto/crypto.h
 +++ b/third_party/blink/renderer/modules/crypto/crypto.h
 @@ -56,6 +56,14 @@ class Crypto final : public ScriptWrappable {
@@ -1638,7 +1641,7 @@ index 25196b6178be3..2de934af17890 100644
  };
  
 diff --git a/third_party/blink/renderer/modules/netinfo/network_information.cc b/third_party/blink/renderer/modules/netinfo/network_information.cc
-index 976a3c8c36dbf..611af684955bb 100644
+index 976a3c8c36..611af68495 100644
 --- a/third_party/blink/renderer/modules/netinfo/network_information.cc
 +++ b/third_party/blink/renderer/modules/netinfo/network_information.cc
 @@ -4,6 +4,8 @@
@@ -1688,7 +1691,7 @@ index 976a3c8c36dbf..611af684955bb 100644
    std::optional<double> override_downlink_mbps =
        GetNetworkStateNotifier().GetWebHoldbackDownlinkThroughputMbps();
 diff --git a/third_party/blink/renderer/platform/blob/blob_url.cc b/third_party/blink/renderer/platform/blob/blob_url.cc
-index dca71c35ad855..f0cc5d496380a 100644
+index dca71c35ad..f0cc5d4963 100644
 --- a/third_party/blink/renderer/platform/blob/blob_url.cc
 +++ b/third_party/blink/renderer/platform/blob/blob_url.cc
 @@ -30,6 +30,8 @@
@@ -1719,7 +1722,7 @@ index dca71c35ad855..f0cc5d496380a 100644
  }
  
 diff --git a/third_party/blink/renderer/platform/network/form_data_encoder.cc b/third_party/blink/renderer/platform/network/form_data_encoder.cc
-index 898f05176e58d..f8ea55a91c168 100644
+index 898f05176e..f8ea55a91c 100644
 --- a/third_party/blink/renderer/platform/network/form_data_encoder.cc
 +++ b/third_party/blink/renderer/platform/network/form_data_encoder.cc
 @@ -30,6 +30,7 @@
@@ -1747,7 +1750,7 @@ index 898f05176e58d..f8ea55a91c168 100644
      c = kAlphaNumericEncodingMap[c & 0x3F];
    }
 diff --git a/third_party/blink/renderer/platform/scheduler/BUILD.gn b/third_party/blink/renderer/platform/scheduler/BUILD.gn
-index 548256efd8698..2ca0711fed845 100644
+index 548256efd8..2ca0711fed 100644
 --- a/third_party/blink/renderer/platform/scheduler/BUILD.gn
 +++ b/third_party/blink/renderer/platform/scheduler/BUILD.gn
 @@ -13,6 +13,8 @@ if (is_android) {
@@ -1760,7 +1763,7 @@ index 548256efd8698..2ca0711fed845 100644
      "common/back_forward_cache_disabling_feature_tracker.cc",
      "common/back_forward_cache_disabling_feature_tracker.h",
 diff --git a/third_party/blink/renderer/platform/scheduler/common/auto_advancing_virtual_time_domain.cc b/third_party/blink/renderer/platform/scheduler/common/auto_advancing_virtual_time_domain.cc
-index 80b40c343f5b6..b163ca3a4cef1 100644
+index 80b40c343f..b163ca3a4c 100644
 --- a/third_party/blink/renderer/platform/scheduler/common/auto_advancing_virtual_time_domain.cc
 +++ b/third_party/blink/renderer/platform/scheduler/common/auto_advancing_virtual_time_domain.cc
 @@ -6,6 +6,10 @@
@@ -1874,7 +1877,7 @@ index 80b40c343f5b6..b163ca3a4cef1 100644
    if (!virtual_time_fence_.is_null() &&
        new_virtual_time > virtual_time_fence_) {
 diff --git a/third_party/blink/renderer/platform/scheduler/common/process_time_override_coordinator.cc b/third_party/blink/renderer/platform/scheduler/common/process_time_override_coordinator.cc
-index 193f361fd96ea..fbbaaf5801e76 100644
+index 193f361fd9..fbbaaf5801 100644
 --- a/third_party/blink/renderer/platform/scheduler/common/process_time_override_coordinator.cc
 +++ b/third_party/blink/renderer/platform/scheduler/common/process_time_override_coordinator.cc
 @@ -4,6 +4,7 @@
@@ -1961,7 +1964,7 @@ index 193f361fd96ea..fbbaaf5801e76 100644
  base::Time ProcessTimeOverrideCoordinator::CurrentTime() {
    auto& self = ProcessTimeOverrideCoordinator::Instance();
 diff --git a/third_party/blink/renderer/platform/scheduler/common/process_time_override_coordinator.h b/third_party/blink/renderer/platform/scheduler/common/process_time_override_coordinator.h
-index 9d2f4b74bdc89..4cda73d8195b1 100644
+index 9d2f4b74bd..4cda73d819 100644
 --- a/third_party/blink/renderer/platform/scheduler/common/process_time_override_coordinator.h
 +++ b/third_party/blink/renderer/platform/scheduler/common/process_time_override_coordinator.h
 @@ -5,6 +5,8 @@
@@ -2019,10 +2022,10 @@ index 9d2f4b74bdc89..4cda73d8195b1 100644
  }  // namespace blink::scheduler
 diff --git a/third_party/blink/renderer/platform/scheduler/common/sbxdiff_virtual_time.cc b/third_party/blink/renderer/platform/scheduler/common/sbxdiff_virtual_time.cc
 new file mode 100644
-index 0000000000000..61016db579fab
+index 0000000000..44d2bec475
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/scheduler/common/sbxdiff_virtual_time.cc
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,84 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -2030,6 +2033,7 @@ index 0000000000000..61016db579fab
 +#include "third_party/blink/renderer/platform/scheduler/common/sbxdiff_virtual_time.h"
 +
 +#include <atomic>
++#include <cstdint>
 +
 +#include "base/base_switches.h"
 +#include <cstdlib>
@@ -2108,10 +2112,10 @@ index 0000000000000..61016db579fab
 +}  // namespace blink::sbxdiff
 diff --git a/third_party/blink/renderer/platform/scheduler/common/sbxdiff_virtual_time.h b/third_party/blink/renderer/platform/scheduler/common/sbxdiff_virtual_time.h
 new file mode 100644
-index 0000000000000..c1b6fc45b051c
+index 0000000000..b7ee6cc60b
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/scheduler/common/sbxdiff_virtual_time.h
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,51 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -2119,6 +2123,7 @@ index 0000000000000..c1b6fc45b051c
 +#ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_SCHEDULER_COMMON_SBXDIFF_VIRTUAL_TIME_H_
 +#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_SCHEDULER_COMMON_SBXDIFF_VIRTUAL_TIME_H_
 +
++#include <cstdint>
 +#include <string>
 +
 +#include "third_party/blink/renderer/platform/platform_export.h"
@@ -2163,7 +2168,7 @@ index 0000000000000..c1b6fc45b051c
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_PLATFORM_SCHEDULER_COMMON_SBXDIFF_VIRTUAL_TIME_H_
 diff --git a/third_party/blink/renderer/platform/scheduler/common/thread_scheduler_base.cc b/third_party/blink/renderer/platform/scheduler/common/thread_scheduler_base.cc
-index 31839978546a5..0d4bbca2effd4 100644
+index 3183997854..0d4bbca2ef 100644
 --- a/third_party/blink/renderer/platform/scheduler/common/thread_scheduler_base.cc
 +++ b/third_party/blink/renderer/platform/scheduler/common/thread_scheduler_base.cc
 @@ -4,6 +4,15 @@
@@ -2271,7 +2276,7 @@ index 31839978546a5..0d4bbca2effd4 100644
    }
  }
 diff --git a/third_party/blink/renderer/platform/scheduler/common/thread_scheduler_base.h b/third_party/blink/renderer/platform/scheduler/common/thread_scheduler_base.h
-index 77031ef16a00d..4be0921526a19 100644
+index 77031ef16a..4be0921526 100644
 --- a/third_party/blink/renderer/platform/scheduler/common/thread_scheduler_base.h
 +++ b/third_party/blink/renderer/platform/scheduler/common/thread_scheduler_base.h
 @@ -116,6 +116,12 @@ class PLATFORM_EXPORT ThreadSchedulerBase : public VirtualTimeController,
@@ -2288,7 +2293,7 @@ index 77031ef16a00d..4be0921526a19 100644
    std::unique_ptr<AutoAdvancingVirtualTimeDomain> virtual_time_domain_;
    VirtualTimePolicy virtual_time_policy_ = VirtualTimePolicy::kAdvance;
 diff --git a/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc b/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
-index 2bf7794e947dc..44b54af6ec0d0 100644
+index 2bf7794e94..44b54af6ec 100644
 --- a/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
 +++ b/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
 @@ -4,6 +4,8 @@
@@ -2336,7 +2341,7 @@ index 2bf7794e947dc..44b54af6ec0d0 100644
      if (pair.first->CanRunWhenVirtualTimePaused())
        continue;
 diff --git a/third_party/blink/renderer/platform/scheduler/worker/worker_thread_scheduler.cc b/third_party/blink/renderer/platform/scheduler/worker/worker_thread_scheduler.cc
-index 5522f1dbb15c3..1894e660c2477 100644
+index 5522f1dbb1..1894e660c2 100644
 --- a/third_party/blink/renderer/platform/scheduler/worker/worker_thread_scheduler.cc
 +++ b/third_party/blink/renderer/platform/scheduler/worker/worker_thread_scheduler.cc
 @@ -4,6 +4,11 @@
@@ -2436,7 +2441,7 @@ index 5522f1dbb15c3..1894e660c2477 100644
  
    task_timing->RecordTaskEnd(lazy_now);
 diff --git a/third_party/blink/renderer/platform/scheduler/worker/worker_thread_scheduler.h b/third_party/blink/renderer/platform/scheduler/worker/worker_thread_scheduler.h
-index e843a5ffae35f..5912c7d8f2acf 100644
+index e843a5ffae..5912c7d8f2 100644
 --- a/third_party/blink/renderer/platform/scheduler/worker/worker_thread_scheduler.h
 +++ b/third_party/blink/renderer/platform/scheduler/worker/worker_thread_scheduler.h
 @@ -113,6 +113,10 @@ class PLATFORM_EXPORT WorkerThreadScheduler : public NonMainThreadSchedulerBase,
@@ -2451,7 +2456,7 @@ index e843a5ffae35f..5912c7d8f2acf 100644
    base::SequencedTaskRunner* GetVirtualTimeTaskRunner() override;
    void OnVirtualTimeDisabled() override;
 diff --git a/third_party/boringssl/src/crypto/rand/getentropy.cc b/third_party/boringssl/src/crypto/rand/getentropy.cc
-index c39296b18..0ef4db88d 100644
+index c39296b..0ef4db8 100644
 --- a/third_party/boringssl/src/crypto/rand/getentropy.cc
 +++ b/third_party/boringssl/src/crypto/rand/getentropy.cc
 @@ -25,6 +25,7 @@
@@ -2537,7 +2542,7 @@ index c39296b18..0ef4db88d 100644
      // `getentropy` can only request 256 bytes at a time.
      size_t todo = requested <= 256 ? requested : 256;
 diff --git a/third_party/webrtc/rtc_base/crypto_random.cc b/third_party/webrtc/rtc_base/crypto_random.cc
-index caa516ff75..66b0b25cd9 100644
+index caa516f..66b0b25 100644
 --- a/third_party/webrtc/rtc_base/crypto_random.cc
 +++ b/third_party/webrtc/rtc_base/crypto_random.cc
 @@ -13,6 +13,7 @@

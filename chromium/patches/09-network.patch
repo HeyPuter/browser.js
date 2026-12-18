@@ -1,6 +1,6 @@
 diff --git a/base/sbxdiff_body_hash.h b/base/sbxdiff_body_hash.h
 new file mode 100644
-index 0000000000000..8707541d813bc
+index 0000000000..8707541d81
 --- /dev/null
 +++ b/base/sbxdiff_body_hash.h
 @@ -0,0 +1,54 @@
@@ -60,10 +60,10 @@ index 0000000000000..8707541d813bc
 +#endif  // BASE_SBXDIFF_BODY_HASH_H_
 diff --git a/base/sbxdiff_net_store.cc b/base/sbxdiff_net_store.cc
 new file mode 100644
-index 0000000000000..3f3711863b38e
+index 0000000000..b5652e9d6a
 --- /dev/null
 +++ b/base/sbxdiff_net_store.cc
-@@ -0,0 +1,337 @@
+@@ -0,0 +1,338 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -73,6 +73,7 @@ index 0000000000000..3f3711863b38e
 +#include <algorithm>
 +#include <array>
 +#include <atomic>
++#include <cstdint>
 +#include <functional>
 +#include <map>
 +#include <optional>
@@ -403,7 +404,7 @@ index 0000000000000..3f3711863b38e
 +}  // namespace base::sbxdiff
 diff --git a/base/sbxdiff_net_store.h b/base/sbxdiff_net_store.h
 new file mode 100644
-index 0000000000000..132143e43f909
+index 0000000000..132143e43f
 --- /dev/null
 +++ b/base/sbxdiff_net_store.h
 @@ -0,0 +1,107 @@
@@ -515,7 +516,7 @@ index 0000000000000..132143e43f909
 +
 +#endif  // BASE_SBXDIFF_NET_STORE_H_
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index b8f49cfc8b437..912922f9afb13 100644
+index b8f49cfc8b..912922f9af 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -102,6 +102,7 @@
@@ -540,16 +541,17 @@ index b8f49cfc8b437..912922f9afb13 100644
        extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(
 diff --git a/chrome/browser/headless/sbxdiff_net_replay.cc b/chrome/browser/headless/sbxdiff_net_replay.cc
 new file mode 100644
-index 0000000000000..91361bd83d161
+index 0000000000..b64f21c402
 --- /dev/null
 +++ b/chrome/browser/headless/sbxdiff_net_replay.cc
-@@ -0,0 +1,692 @@
+@@ -0,0 +1,693 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "chrome/browser/headless/sbxdiff_net_replay.h"
 +
++#include <cstdint>
 +#include <map>
 +#include <optional>
 +#include <string>
@@ -1238,7 +1240,7 @@ index 0000000000000..91361bd83d161
 +}  // namespace sbxdiff
 diff --git a/chrome/browser/headless/sbxdiff_net_replay.h b/chrome/browser/headless/sbxdiff_net_replay.h
 new file mode 100644
-index 0000000000000..9d67d56779312
+index 0000000000..9d67d56779
 --- /dev/null
 +++ b/chrome/browser/headless/sbxdiff_net_replay.h
 @@ -0,0 +1,35 @@
@@ -1278,7 +1280,7 @@ index 0000000000000..9d67d56779312
 +
 +#endif  // CHROME_BROWSER_HEADLESS_SBXDIFF_NET_REPLAY_H_
 diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
-index 383115087fb61..fc383c1de048a 100644
+index 383115087f..fc383c1de0 100644
 --- a/third_party/blink/renderer/core/BUILD.gn
 +++ b/third_party/blink/renderer/core/BUILD.gn
 @@ -20,6 +20,7 @@ import("//third_party/blink/renderer/build/scripts/scripts.gni")
@@ -1299,7 +1301,7 @@ index 383115087fb61..fc383c1de048a 100644
    sources += rebase_path(blink_core_sources_geolocation, "", "geolocation")
 diff --git a/third_party/blink/renderer/core/sbxdiff/build.gni b/third_party/blink/renderer/core/sbxdiff/build.gni
 new file mode 100644
-index 0000000000000..ccb57b572cce1
+index 0000000000..ccb57b572c
 --- /dev/null
 +++ b/third_party/blink/renderer/core/sbxdiff/build.gni
 @@ -0,0 +1,8 @@
@@ -1313,15 +1315,17 @@ index 0000000000000..ccb57b572cce1
 +]
 diff --git a/third_party/blink/renderer/core/sbxdiff/sbxdiff_realm_clock.cc b/third_party/blink/renderer/core/sbxdiff/sbxdiff_realm_clock.cc
 new file mode 100644
-index 0000000000000..1c20c85fc9a99
+index 0000000000..6025d38de7
 --- /dev/null
 +++ b/third_party/blink/renderer/core/sbxdiff/sbxdiff_realm_clock.cc
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,57 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/core/sbxdiff/sbxdiff_realm_clock.h"
++
++#include <cstdint>
 +
 +#include "base/sbxdiff_observable_clock.h"
 +#include "third_party/blink/renderer/core/execution_context/execution_context.h"
@@ -1374,7 +1378,7 @@ index 0000000000000..1c20c85fc9a99
 +}  // namespace blink::sbxdiff
 diff --git a/third_party/blink/renderer/core/sbxdiff/sbxdiff_realm_clock.h b/third_party/blink/renderer/core/sbxdiff/sbxdiff_realm_clock.h
 new file mode 100644
-index 0000000000000..40455bb873dae
+index 0000000000..40455bb873
 --- /dev/null
 +++ b/third_party/blink/renderer/core/sbxdiff/sbxdiff_realm_clock.h
 @@ -0,0 +1,25 @@
@@ -1404,7 +1408,7 @@ index 0000000000000..40455bb873dae
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_SBXDIFF_SBXDIFF_REALM_CLOCK_H_
 diff --git a/third_party/blink/renderer/platform/loader/fetch/resource_fetcher.cc b/third_party/blink/renderer/platform/loader/fetch/resource_fetcher.cc
-index 49281bb85eced..d16a8b0c895a3 100644
+index 49281bb85e..d16a8b0c89 100644
 --- a/third_party/blink/renderer/platform/loader/fetch/resource_fetcher.cc
 +++ b/third_party/blink/renderer/platform/loader/fetch/resource_fetcher.cc
 @@ -27,6 +27,8 @@

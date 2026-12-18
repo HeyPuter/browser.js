@@ -38,9 +38,14 @@ rm -f "$P"/*.patch
 # expected from the same list it used to collect, so omitting a repo hid it from
 # both sides and the check passed. Verified by hiding them and watching it still
 # say OK.
+# Only checkouts DEPS pulls count: building the toolchain leaves git
+# checkouts of its own here (third_party/rust-src, third_party/llvm), carrying
+# the toolchain scripts' cherry-picks, which are not Chromium and not ours.
+# Still discovered, not listed: membership in DEPS is the filter.
 SUBREPOS=$(find third_party v8 -maxdepth 4 -name .git 2>/dev/null \
            | sed 's|/\.git$||' | sort -u \
            | while read -r d; do
+               grep -qF "'src/$d'" DEPS || continue
                git -C "$d" diff --quiet 2>/dev/null || echo "$d"
              done)
 

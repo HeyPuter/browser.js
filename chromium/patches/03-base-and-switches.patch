@@ -1,5 +1,5 @@
 diff --git a/base/BUILD.gn b/base/BUILD.gn
-index c438696609b40..fa00dd68995af 100644
+index c438696609..fa00dd6899 100644
 --- a/base/BUILD.gn
 +++ b/base/BUILD.gn
 @@ -668,6 +668,12 @@ component("base") {
@@ -16,7 +16,7 @@ index c438696609b40..fa00dd68995af 100644
      "run_loop.h",
      "sampling_heap_profiler/lock_free_address_hash_set.cc",
 diff --git a/base/base_switches.h b/base/base_switches.h
-index 389eecbd79c62..ae5be8e45dca2 100644
+index 389eecbd79..ae5be8e45d 100644
 --- a/base/base_switches.h
 +++ b/base/base_switches.h
 @@ -204,6 +204,204 @@ inline constexpr char kPackageVersionName[] = "package-version-name";
@@ -225,7 +225,7 @@ index 389eecbd79c62..ae5be8e45dca2 100644
  
  #endif  // BASE_BASE_SWITCHES_H_
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
-index d175e3a09021d..fa975bb4a555e 100644
+index c0fcfcd5ee..00a1bc7f08 100644
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
 @@ -3992,6 +3992,10 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
@@ -251,7 +251,7 @@ index d175e3a09021d..fa975bb4a555e 100644
    // Propagate WebNN switches needed by backends that run in the renderer.
    renderer_cmd->CopySwitchesFrom(
 diff --git a/third_party/blink/common/switches.cc b/third_party/blink/common/switches.cc
-index 6fb78b355acd5..d9cdd440b771c 100644
+index 6fb78b355a..d9cdd440b7 100644
 --- a/third_party/blink/common/switches.cc
 +++ b/third_party/blink/common/switches.cc
 @@ -199,5 +199,9 @@ const char kRestrictBackgroundFetchFromServiceWorker[] =
@@ -265,7 +265,7 @@ index 6fb78b355acd5..d9cdd440b771c 100644
  }  // namespace switches
  }  // namespace blink
 diff --git a/third_party/blink/public/common/switches.h b/third_party/blink/public/common/switches.h
-index 0cedd17639a32..c560c18519eae 100644
+index 0cedd17639..c560c18519 100644
 --- a/third_party/blink/public/common/switches.h
 +++ b/third_party/blink/public/common/switches.h
 @@ -70,6 +70,16 @@ BLINK_COMMON_EXPORT extern const char kXSLTEnabledPolicy[];

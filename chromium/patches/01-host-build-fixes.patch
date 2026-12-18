@@ -1,5 +1,5 @@
 diff --git a/build/config/apple/sdk_info.py b/build/config/apple/sdk_info.py
-index 646cc5ed407f0..c60ec09672021 100755
+index 646cc5ed40..c60ec09672 100755
 --- a/build/config/apple/sdk_info.py
 +++ b/build/config/apple/sdk_info.py
 @@ -62,11 +62,35 @@ def FillXcodeVersion(settings, developer_dir):
@@ -136,7 +136,7 @@ index 646cc5ed407f0..c60ec09672021 100755
                  value, args.create_symlink_at, args.root_build_dir
              )
 diff --git a/build/mac/find_sdk.py b/build/mac/find_sdk.py
-index 4cb718416294c..f0b0280cd5a98 100755
+index 4cb7184162..f0b0280cd5 100755
 --- a/build/mac/find_sdk.py
 +++ b/build/mac/find_sdk.py
 @@ -84,6 +84,13 @@ def main():
@@ -166,7 +166,7 @@ index 4cb718416294c..f0b0280cd5a98 100755
  
      if options.print_sdk_build:
 diff --git a/components/remote_cocoa/browser/scoped_cg_window_id.cc b/components/remote_cocoa/browser/scoped_cg_window_id.cc
-index 44ad1c5c24928..838fd41b637a9 100644
+index 44ad1c5c24..838fd41b63 100644
 --- a/components/remote_cocoa/browser/scoped_cg_window_id.cc
 +++ b/components/remote_cocoa/browser/scoped_cg_window_id.cc
 @@ -26,6 +26,19 @@ ScopedCGWindowID::ScopedCGWindowID(uint32_t cg_window_id,

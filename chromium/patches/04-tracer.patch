@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/platform/BUILD.gn b/third_party/blink/renderer/platform/BUILD.gn
-index d97d685b454b7..49d7f8a64f2c5 100644
+index d97d685b45..49d7f8a64f 100644
 --- a/third_party/blink/renderer/platform/BUILD.gn
 +++ b/third_party/blink/renderer/platform/BUILD.gn
 @@ -271,6 +271,11 @@ declare_args() {
@@ -34,7 +34,7 @@ index d97d685b454b7..49d7f8a64f2c5 100644
      "bindings/v8_private_property.h",
      "bindings/v8_set_return_value.cc",
 diff --git a/third_party/blink/renderer/platform/bindings/exception_state.cc b/third_party/blink/renderer/platform/bindings/exception_state.cc
-index ccb0a68b49e96..e628d16748f4a 100644
+index ccb0a68b49..e628d16748 100644
 --- a/third_party/blink/renderer/platform/bindings/exception_state.cc
 +++ b/third_party/blink/renderer/platform/bindings/exception_state.cc
 @@ -30,6 +30,8 @@
@@ -62,16 +62,18 @@ index ccb0a68b49e96..e628d16748f4a 100644
                                                             exception_code);
 diff --git a/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_intercept.h b/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_intercept.h
 new file mode 100644
-index 0000000000000..3724783749298
+index 0000000000..be4b73b64b
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_intercept.h
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,90 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_BINDINGS_SBXDIFF_SBX_INTERCEPT_H_
 +#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_BINDINGS_SBXDIFF_SBX_INTERCEPT_H_
++
++#include <cstdint>
 +
 +#include "third_party/blink/renderer/platform/bindings/sbxdiff/sbx_tracer.h"
 +#include "v8/include/v8-template.h"
@@ -156,10 +158,10 @@ index 0000000000000..3724783749298
 +#endif  // THIRD_PARTY_BLINK_RENDERER_PLATFORM_BINDINGS_SBXDIFF_SBX_INTERCEPT_H_
 diff --git a/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_scope.h b/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_scope.h
 new file mode 100644
-index 0000000000000..ec6b760ae282d
+index 0000000000..c996034a24
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_scope.h
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,279 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -186,6 +188,7 @@ index 0000000000000..ec6b760ae282d
 +#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_BINDINGS_SBXDIFF_SBX_SCOPE_H_
 +
 +#include <array>
++#include <cstdint>
 +
 +#include "base/containers/span.h"
 +#include "third_party/blink/renderer/platform/bindings/buildflags.h"
@@ -440,10 +443,10 @@ index 0000000000000..ec6b760ae282d
 +#endif  // THIRD_PARTY_BLINK_RENDERER_PLATFORM_BINDINGS_SBXDIFF_SBX_SCOPE_H_
 diff --git a/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_tracer.cc b/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_tracer.cc
 new file mode 100644
-index 0000000000000..c1e5f744e0134
+index 0000000000..92f393eb4d
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_tracer.cc
-@@ -0,0 +1,1241 @@
+@@ -0,0 +1,1242 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -453,6 +456,7 @@ index 0000000000000..c1e5f744e0134
 +#include <array>
 +#include <atomic>
 +#include <bit>
++#include <cstdint>
 +#include <map>
 +#include <vector>
 +#include <memory>
@@ -1687,7 +1691,7 @@ index 0000000000000..c1e5f744e0134
 +}  // namespace blink::sbxdiff
 diff --git a/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_tracer.h b/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_tracer.h
 new file mode 100644
-index 0000000000000..6430e388ea33d
+index 0000000000..6430e388ea
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/bindings/sbxdiff/sbx_tracer.h
 @@ -0,0 +1,471 @@

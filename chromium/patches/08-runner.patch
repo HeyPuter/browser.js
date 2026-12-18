@@ -1,5 +1,5 @@
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
-index b8eeec779ce30..eb3302eab0240 100644
+index b8eeec779c..eb3302eab0 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
 @@ -10,6 +10,7 @@
@@ -108,7 +108,7 @@ index b8eeec779ce30..eb3302eab0240 100644
    ash::BootTimesRecorder::Get()->SaveChromeMainStats();
  #endif
 diff --git a/chrome/browser/headless/BUILD.gn b/chrome/browser/headless/BUILD.gn
-index f79dae11d0424..eaebe0c905327 100644
+index f79dae11d0..eaebe0c905 100644
 --- a/chrome/browser/headless/BUILD.gn
 +++ b/chrome/browser/headless/BUILD.gn
 @@ -76,6 +76,10 @@ if (!is_android) {
@@ -134,10 +134,10 @@ index f79dae11d0424..eaebe0c905327 100644
  
 diff --git a/chrome/browser/headless/sbxdiff_runner.cc b/chrome/browser/headless/sbxdiff_runner.cc
 new file mode 100644
-index 0000000000000..35598ddf30f5a
+index 0000000000..93ff76b226
 --- /dev/null
 +++ b/chrome/browser/headless/sbxdiff_runner.cc
-@@ -0,0 +1,508 @@
+@@ -0,0 +1,509 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -145,6 +145,7 @@ index 0000000000000..35598ddf30f5a
 +#include "chrome/browser/headless/sbxdiff_runner.h"
 +
 +#include <algorithm>
++#include <cstdint>
 +#include <memory>
 +
 +#include "base/base_switches.h"
@@ -648,7 +649,7 @@ index 0000000000000..35598ddf30f5a
 +}  // namespace sbxdiff
 diff --git a/chrome/browser/headless/sbxdiff_runner.h b/chrome/browser/headless/sbxdiff_runner.h
 new file mode 100644
-index 0000000000000..949386c4913d2
+index 0000000000..949386c491
 --- /dev/null
 +++ b/chrome/browser/headless/sbxdiff_runner.h
 @@ -0,0 +1,44 @@
@@ -697,7 +698,7 @@ index 0000000000000..949386c4913d2
 +
 +#endif  // CHROME_BROWSER_HEADLESS_SBXDIFF_RUNNER_H_
 diff --git a/chrome/browser/ui/startup/startup_browser_creator_impl.cc b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
-index 3f4c0479b1719..4e45faf9c1424 100644
+index 3f4c0479b1..4e45faf9c1 100644
 --- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
 @@ -26,6 +26,7 @@
