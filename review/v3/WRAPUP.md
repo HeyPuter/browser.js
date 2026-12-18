@@ -11,22 +11,22 @@ The scope was MercuryWorkshop/scramjet `main` (== browser.js `a35c422c`) against
 
 ## Fixed on main (with a test for each)
 
-| commit                                           | what                                                                                    |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| 0e488f9f, 0b8a03e8                               | CI / cv / runway infrastructure                                                         |
-| c3bd287a                                         | Link-header `modulepreload` fetched twice                                               |
-| e7daeb29 (#149)                                  | `import()` through an import-map prefix ran the module twice                            |
-| 84758649 (#151)                                  | `_` snapshot constructors made instances on the page's prototypes (`_URL`, `_Map`, ...) |
-| 59a56f4f                                         | inline style writes looped page MutationObservers (prior #14)                           |
-| b885adc0                                         | import maps with a root scope (prior #11)                                               |
-| 61ac0a6a                                         | `revokeObjectURL` threw on non-blob input (prior #13)                                   |
-| 17ac5538                                         | about:blank base URL for popups and the Cache API (prior #41, #42)                      |
-| e3dac9b6 (#148)                                  | embedder layering: page wrappers, array names, static `super` before hook               |
-| 961f236f                                         | entry-route fragment links reloaded after a pushState round trip                        |
-| 7f0e25be (#152)                                  | XML via `DOMParser` (prior #7)                                                          |
-| d7a7489d                                         | `return(0,f)()` in stamp mode                                                           |
-| b404bc57                                         | `import()` re-parsed import maps on every call (119ms → 0.1ms at 3000 entries)          |
-| 12152ded (#154)                                  | growing a `<style>` was quadratic (CSS-in-JS 7-9× slower)                               |
+| commit             | what                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| 0e488f9f, 0b8a03e8 | CI / cv / runway infrastructure                                                         |
+| c3bd287a           | Link-header `modulepreload` fetched twice                                               |
+| e7daeb29 (#149)    | `import()` through an import-map prefix ran the module twice                            |
+| 84758649 (#151)    | `_` snapshot constructors made instances on the page's prototypes (`_URL`, `_Map`, ...) |
+| 59a56f4f           | inline style writes looped page MutationObservers (prior #14)                           |
+| b885adc0           | import maps with a root scope (prior #11)                                               |
+| 61ac0a6a           | `revokeObjectURL` threw on non-blob input (prior #13)                                   |
+| 17ac5538           | about:blank base URL for popups and the Cache API (prior #41, #42)                      |
+| e3dac9b6 (#148)    | embedder layering: page wrappers, array names, static `super` before hook               |
+| 961f236f           | entry-route fragment links reloaded after a pushState round trip                        |
+| 7f0e25be (#152)    | XML via `DOMParser` (prior #7)                                                          |
+| d7a7489d           | `return(0,f)()` in stamp mode                                                           |
+| b404bc57           | `import()` re-parsed import maps on every call (119ms → 0.1ms at 3000 entries)          |
+| 12152ded (#154)    | growing a `<style>` was quadratic (CSS-in-JS 7-9× slower)                               |
 
 Reverted by decision, and removed from history: the base-in-template/svg fix (SCR-36) and the javascript: URL preludes (SCR-34). Closed without merging: #150 (SW race, no repro) and #153 (`prepareStackTrace`, no real-site evidence).
 
