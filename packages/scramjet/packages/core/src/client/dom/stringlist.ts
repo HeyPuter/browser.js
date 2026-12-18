@@ -6,8 +6,13 @@
  * real one: it keeps the real list's prototype, brand and `toString` tag, and
  * answers its indices from the strings it was given. The members live on the
  * prototype, so they are intercepted rather than copied onto the wrapper - the
- * same split `NamedNodeMap` uses in `dom/attr.ts` - and accept either the
- * wrapper or the list behind it as their receiver.
+ * same split `NamedNodeMap` uses in `dom/attr.ts` - and answer for a wrapper
+ * from its strings, and for any other list from the native.
+ *
+ * Accessors on the prototype are read with the wrapper as their receiver, as
+ * they are with the list natively, so the members only ever have to recognise
+ * the wrapper - one WeakMap lookup, which is all an unrelated list (an
+ * IndexedDB `objectStoreNames`) pays on its way to the native.
  *
  * https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#the-domstringlist-interface
  */
@@ -36,13 +41,11 @@ export function wrapStringList(
 	native: DOMStringList,
 	strings: string[]
 ): DOMStringList {
-	client.box.stringListContents.set(native, strings);
 	const prototype = Object_getPrototypeOf(native);
 
 	const wrapper = new Proxy(native, {
-		// the receiver is not forwarded for anything but an index: `length` is
-		// an accessor, and a native accessor fails its brand check on a Proxy.
-		// the interceptor behind it reads the contents off the real list
+		// the receiver (this wrapper) is forwarded, so `length` reaches the
+		// interceptor below with the wrapper as `this`, as it would natively
 		get(target, prop, receiver) {
 			const index = indexOf(prop);
 			if (index !== -1) {
@@ -53,7 +56,7 @@ export function wrapStringList(
 				return Reflect_get(prototype, prop, receiver);
 			}
 
-			return Reflect_get(target, prop);
+			return Reflect_get(target, prop, receiver);
 		},
 
 		has(target, prop) {
@@ -100,52 +103,41 @@ export function wrapStringList(
 			return Reflect_deleteProperty(target, prop);
 		},
 	});
-	client.box.stringListTargets.set(wrapper, native);
+	client.box.stringListContents.set(wrapper, strings);
 
 	return wrapper;
 }
 
 export default function (client: ScramjetClient, _self: Self) {
-	/** The real list behind `list`, after the brand check every member owes. */
-	const brand = (list: DOMStringList): DOMStringList => {
-		const target = client.box.stringListTargets.get(list) ?? list;
-		void new client.native.DOMStringList(target).length;
-
-		return target;
-	};
+	const contents = client.box.stringListContents;
 
 	/* eslint-disable scramjet-core/intercept-brand-check --
-	   none of these can call `super`: `this` is the wrapper whenever the member
-	   was reached through one, and a Proxy fails every native's brand check.
-	   `brand(this)` runs the native `length` getter on the list behind it first
-	   thing on every path, which is the same check. */
+	   the early return answers only for a receiver found in `contents`, and
+	   nothing is put there but a wrapper made over a real list above. Every
+	   other receiver goes to `super`, which is the native's own brand check. */
 	client.Intercept(class extends DOMStringList {
 		@Type("unsigned long")
 		get length(): number {
-			const list = brand(this);
-			const strings = client.box.stringListContents.get(list);
-			if (!strings) return new client.native.DOMStringList(list).length;
+			const strings = contents.get(this);
+			if (strings) return strings.length;
 
-			return strings.length;
+			return super.length;
 		}
 
 		@Arguments("unsigned long")
 		@Returns("DOMString?")
 		item(index: number): string | null {
-			const list = brand(this);
-			const strings = client.box.stringListContents.get(list);
-			if (!strings) return new client.native.DOMStringList(list).item(index);
+			const strings = contents.get(this);
+			if (strings) return index < strings.length ? strings[index] : null;
 
-			return index < strings.length ? strings[index] : null;
+			return super.item(index);
 		}
 
 		@Arguments("DOMString")
 		@Returns("boolean")
 		contains(string: string): boolean {
-			const list = brand(this);
-			const strings = client.box.stringListContents.get(list);
-			if (!strings)
-				return new client.native.DOMStringList(list).contains(string);
+			const strings = contents.get(this);
+			if (!strings) return super.contains(string);
 
 			for (const candidate of drain(strings)) {
 				if (candidate === string) return true;
