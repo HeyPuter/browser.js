@@ -104,6 +104,19 @@ function isASCIIAlpha(c: number): boolean {
     );
 }
 
+/** Scramjet: states of an end tag's (ignored) attributes. */
+const enum EndTagState {
+    BeforeName,
+    Name,
+    AfterName,
+    BeforeValue,
+    DoubleQuoted,
+    SingleQuoted,
+    Unquoted,
+    AfterQuoted,
+    SelfClosing,
+}
+
 /**
  * Quote style used for parsed attributes.
  */
@@ -135,6 +148,15 @@ export interface Callbacks {
     ontextentity(codepoint: number, endIndex: number): void;
     isInForeignContext?(): boolean;
     isScriptingEnabled?(): boolean;
+    /**
+     * Scramjet: where an end tag's `>` is, since everything between its name
+     * and that is skipped without an event.
+     */
+    onclosetagend?(endIndex: number): void;
+    /** Scramjet: whether `<![CDATA[` opens a CDATA section here. */
+    isCdataAllowed?(): boolean;
+    /** Scramjet: whether a frameset has taken the document's body's place. */
+    isInFrameset?(): boolean;
 }
 
 /**
@@ -288,6 +310,19 @@ export default class Tokenizer {
     private sequenceIndex = 0;
 
     private enterTagBody(): void {
+        /*
+         * Scramjet: in a frameset the tree builder ignores every start tag
+         * but frameset, frame and noframes, so none but noframes switches
+         * the tokenizer to raw text.
+         */
+        if (
+            (this.isSpecial || this.currentSequence === Sequences.Plaintext) &&
+            this.currentSequence !== Sequences.NoframesEnd &&
+            this.cbs.isInFrameset?.() === true
+        ) {
+            this.isSpecial = false;
+            this.currentSequence = Sequences.Empty;
+        }
         if (this.currentSequence === Sequences.Plaintext) {
             this.currentSequence = Sequences.Empty;
             this.state = State.InPlainText;
@@ -527,7 +562,16 @@ export default class Tokenizer {
             this.sequenceIndex = 0;
         }
 
-        if ((c | 0x20) === this.currentSequence[this.sequenceIndex]) {
+        /*
+         * Scramjet: fold ASCII upper case only. `c | 0x20` also turns 0x1C
+         * into `<` and 0x0F into `/`, which a document's whole text never
+         * reaches here (it is fast-forwarded to a real `<`), but the first
+         * character of a later chunk does.
+         */
+        if (
+            (c >= CharCodes.UpperA && c <= CharCodes.UpperZ ? c | 0x20 : c) ===
+            this.currentSequence[this.sequenceIndex]
+        ) {
             this.sequenceIndex += 1;
         } else if (this.sequenceIndex === 0) {
             if (
@@ -604,6 +648,7 @@ export default class Tokenizer {
             this.state = State.Text;
             if (!this.xmlMode) {
                 this.sectionStart = this.index + 1;
+                this.cbs.onclosetagend?.(this.index);
             }
         } else {
             this.state = this.isTagStartChar(c)
@@ -617,15 +662,112 @@ export default class Tokenizer {
             this.cbs.onclosetag(this.sectionStart, this.index);
             this.sectionStart = -1;
             this.state = State.AfterClosingTagName;
+            this.endTagState = EndTagState.BeforeName;
             this.stateAfterClosingTagName(c);
         }
     }
+    /**
+     * Where in an end tag's attributes we are: the HTML tokenizer reads them
+     * as it does a start tag's (and drops them), so a quoted `>` doesn't end
+     * the tag.
+     */
+    private endTagState = EndTagState.BeforeName;
     private stateAfterClosingTagName(c: number): void {
-        // Skip everything until ">"
-        if (c === CharCodes.Gt || this.fastForwardTo(CharCodes.Gt)) {
-            this.state = State.Text;
-            this.sectionStart = this.index + 1;
+        if (this.xmlMode) {
+            // Skip everything until ">"
+            if (c === CharCodes.Gt || this.fastForwardTo(CharCodes.Gt)) {
+                this.state = State.Text;
+                this.sectionStart = this.index + 1;
+            }
+            return;
         }
+
+        switch (this.endTagState) {
+            case EndTagState.DoubleQuoted: {
+                if (c === CharCodes.DoubleQuote) {
+                    this.endTagState = EndTagState.AfterQuoted;
+                }
+                return;
+            }
+            case EndTagState.SingleQuoted: {
+                if (c === CharCodes.SingleQuote) {
+                    this.endTagState = EndTagState.AfterQuoted;
+                }
+                return;
+            }
+            case EndTagState.BeforeValue: {
+                if (isWhitespace(c)) return;
+                if (c === CharCodes.DoubleQuote) {
+                    this.endTagState = EndTagState.DoubleQuoted;
+                    return;
+                }
+                if (c === CharCodes.SingleQuote) {
+                    this.endTagState = EndTagState.SingleQuoted;
+                    return;
+                }
+                if (c !== CharCodes.Gt) {
+                    this.endTagState = EndTagState.Unquoted;
+                    return;
+                }
+                break;
+            }
+            case EndTagState.Unquoted: {
+                if (isWhitespace(c)) this.endTagState = EndTagState.BeforeName;
+                if (c !== CharCodes.Gt) return;
+                break;
+            }
+            case EndTagState.Name: {
+                if (isWhitespace(c)) {
+                    this.endTagState = EndTagState.AfterName;
+                    return;
+                }
+                if (c === CharCodes.Eq) {
+                    this.endTagState = EndTagState.BeforeValue;
+                    return;
+                }
+                if (c === CharCodes.Slash) {
+                    this.endTagState = EndTagState.SelfClosing;
+                    return;
+                }
+                if (c !== CharCodes.Gt) return;
+                break;
+            }
+            case EndTagState.AfterName: {
+                if (isWhitespace(c)) return;
+                if (c === CharCodes.Eq) {
+                    this.endTagState = EndTagState.BeforeValue;
+                    return;
+                }
+                if (c === CharCodes.Slash) {
+                    this.endTagState = EndTagState.SelfClosing;
+                    return;
+                }
+                if (c !== CharCodes.Gt) {
+                    this.endTagState = EndTagState.Name;
+                    return;
+                }
+                break;
+            }
+            default: {
+                // BeforeName, AfterQuoted, SelfClosing
+                if (c === CharCodes.Gt) break;
+                if (isWhitespace(c)) {
+                    this.endTagState = EndTagState.BeforeName;
+                    return;
+                }
+                if (c === CharCodes.Slash) {
+                    this.endTagState = EndTagState.SelfClosing;
+                    return;
+                }
+                // a name starts, `=` included
+                this.endTagState = EndTagState.Name;
+                return;
+            }
+        }
+
+        this.state = State.Text;
+        this.sectionStart = this.index + 1;
+        this.cbs.onclosetagend?.(this.index);
     }
     private stateBeforeAttributeName(c: number): void {
         if (c === CharCodes.Gt) {
@@ -746,8 +888,16 @@ export default class Tokenizer {
      */
     private stateBeforeDeclaration(c: number): void {
         if (c === CharCodes.OpeningSquareBracket) {
-            this.state = State.CDATASequence;
-            this.sequenceIndex = 0;
+            /*
+             * Scramjet: in HTML content `<![CDATA[` is a bogus comment, ended
+             * by the first `>`.
+             */
+            if (this.xmlMode || this.cbs.isCdataAllowed?.() !== false) {
+                this.state = State.CDATASequence;
+                this.sequenceIndex = 0;
+            } else {
+                this.state = State.InSpecialComment;
+            }
         } else if (this.xmlMode) {
             this.state =
                 c === CharCodes.Dash
@@ -1134,7 +1284,10 @@ export default class Tokenizer {
             case State.InAttributeValueSq:
             case State.InAttributeValueDq:
             case State.InAttributeValueNq:
-            case State.InClosingTagName: {
+            case State.InClosingTagName:
+            case State.AfterClosingTagName:
+            case State.InSelfClosingTag:
+            case State.SpecialStartSequence: {
                 /*
                  * If we are currently in an opening or closing tag, us not calling the
                  * respective callback signals that the tag should be ignored.

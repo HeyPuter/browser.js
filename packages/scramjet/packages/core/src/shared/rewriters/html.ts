@@ -13,6 +13,7 @@ import {
 	Text,
 } from "@/shared/htmlparser";
 import { type NullArray, nullArray } from "@/shared/htmlparser/safe";
+import { encodeXML } from "@/shared/htmlparser/serializer";
 import { URLMeta, frozenBaseUrl, rewriteUrl } from "@rewriters/url";
 import { rewriteCss, unrewriteCss } from "@rewriters/css";
 import { rewriteJs } from "@rewriters/js";
@@ -41,6 +42,7 @@ import {
 	Object_create,
 	_URL,
 	_WeakSet,
+	Math_max,
 } from "@/shared/snapshot";
 import { flagEnabled } from "..";
 import {
@@ -261,7 +263,19 @@ export class StreamingHtmlRewriter {
 	private covered = 0;
 	private out = "";
 	private injected = false;
-	private held: { element: Element; start: number; end: number } | null = null;
+	private ending = false;
+	private tailComment: { start: number; data: string } | null = null;
+	private held: {
+		element: Element;
+		start: number;
+		end: number;
+		selfClosing: boolean;
+		/**
+		 * In SVG or MathML a script or style isn't raw text: its text is
+		 * gathered decoded, as the tree has it, and written back escaped.
+		 */
+		text: string | null;
+	} | null = null;
 
 	constructor(
 		private readonly context: ScramjetContext,
@@ -270,6 +284,7 @@ export class StreamingHtmlRewriter {
 	) {
 		this.parser = new Parser(this, {
 			scriptingEnabled: htmlcontext.scriptingEnabled,
+			document: true,
 		});
 	}
 
@@ -281,9 +296,27 @@ export class StreamingHtmlRewriter {
 	}
 
 	end(): string {
+		// what is left after the last token the parser finished is a tag or
+		// comment the end cut off. A tag the browser drops: the scripts go
+		// ahead of it, where it won't take them into it. A comment it keeps,
+		// as the end leaves it: it is closed here, with the same data, and
+		// the scripts go after it
+		const finished = this.covered;
+		this.ending = true;
 		this.parser.end();
+		if (!this.injected && !this.held) {
+			const tail = this.tailComment;
+			if (tail !== null) {
+				this.copyTo(tail.start);
+				this.out += "<!--" + tail.data + "-->";
+				this.cursor = this.base + this.source.length;
+			} else {
+				this.copyTo(finished);
+			}
+			this.inject();
+		}
 		this.covered = this.base + this.source.length;
-		if (!this.injected) this.copyTo(this.covered);
+		if (!this.held) this.copyTo(this.covered);
 		this.inject();
 
 		return this.flush();
@@ -338,17 +371,13 @@ export class StreamingHtmlRewriter {
 		if (this.held) this.release();
 		const start = this.parser.startIndex;
 		const end = this.parser.endIndex + 1;
+		const selfClosing = this.parser.selfClosing;
 
-		if (!this.injected && name !== "html") {
-			// the scripts go first in the head, or ahead of anything that
-			// would open one - never ahead of the doctype, which would make
-			// the document quirky
-			if (name === "head") {
-				this.copyTo(end);
-				this.inject();
-				this.covered = end;
-				return;
-			}
+		// the scripts go first in the head, or ahead of anything that would
+		// open one - never ahead of the doctype, which would make the
+		// document quirky
+		const intoHead = !this.injected && name === "head";
+		if (!this.injected && name !== "html" && !intoHead) {
 			this.copyTo(start);
 			this.inject();
 		}
@@ -356,7 +385,13 @@ export class StreamingHtmlRewriter {
 		const element = new Element(name, attribs);
 		if (Array_indexOf(REWRITTEN_TEXT, name) !== -1) {
 			this.copyTo(start);
-			this.held = { element, start, end };
+			this.held = {
+				element,
+				start,
+				end,
+				selfClosing,
+				text: this.parser.isInForeignContext() ? "" : null,
+			};
 			return;
 		}
 
@@ -364,8 +399,12 @@ export class StreamingHtmlRewriter {
 		traverseParsedHtml(element, this.context, this.meta);
 		if (attributeList(element) !== before) {
 			this.copyTo(start);
-			this.out += renderStartTag(element, this.slice(end - 2, end) === "/>");
+			this.out += renderStartTag(element, selfClosing);
 			this.cursor = end;
+		}
+		if (intoHead) {
+			this.copyTo(end);
+			this.inject();
 		}
 		this.covered = end;
 	}
@@ -374,9 +413,13 @@ export class StreamingHtmlRewriter {
 		const held = this.held;
 		if (held && held.element.name === name) {
 			this.held = null;
-			// the end tag, or what implied it, starts where the text stopped
-			const textEnd = this.parser.startIndex;
-			const text = this.slice(held.end, textEnd);
+			// the end tag, or what implied it, starts where the text stopped;
+			// a self-closed one has none
+			const textEnd = held.selfClosing
+				? held.end
+				: Math_max(this.parser.startIndex, held.end);
+			const text =
+				held.text !== null ? held.text : this.slice(held.end, textEnd);
 			const element = new Element(
 				name,
 				held.element.attribs,
@@ -384,9 +427,10 @@ export class StreamingHtmlRewriter {
 			);
 			traverseParsedHtml(element, this.context, this.meta);
 			const child = element.children[0];
+			const data = child && "data" in child ? child.data : "";
 			this.out +=
-				renderStartTag(element, this.slice(held.end - 2, held.end) === "/>") +
-				(child && "data" in child ? child.data : "");
+				renderStartTag(element, held.selfClosing) +
+				(held.text !== null ? encodeXML(data) : data);
 			this.cursor = textEnd;
 			if (implied) return;
 		}
@@ -397,14 +441,13 @@ export class StreamingHtmlRewriter {
 		const held = this.held!;
 		this.held = null;
 		traverseParsedHtml(held.element, this.context, this.meta);
-		this.out += renderStartTag(
-			held.element,
-			this.slice(held.end - 2, held.end) === "/>"
-		);
+		this.out += renderStartTag(held.element, held.selfClosing);
+		// the text so far goes out as it came
 		this.cursor = held.end;
 	}
 
 	ontext(data: string) {
+		if (this.held && this.held.text !== null) this.held.text += data;
 		if (!this.held && !this.injected && !isParserWhitespace(data)) {
 			this.copyTo(this.parser.startIndex);
 			this.inject();
@@ -412,7 +455,10 @@ export class StreamingHtmlRewriter {
 		this.covered = this.parser.endIndex + 1;
 	}
 
-	oncomment() {
+	oncomment(data: string) {
+		if (this.ending && !this.injected) {
+			this.tailComment = { start: this.parser.startIndex, data };
+		}
 		this.covered = this.parser.endIndex + 1;
 	}
 
@@ -473,6 +519,8 @@ function rewriteHtmlInner(
 		startingForeignContext: htmlcontext.foreignContext,
 		xmlMode: htmlcontext.xmlMode,
 		scriptingEnabled: htmlcontext.scriptingEnabled,
+		// a document the service worker serves, as the streaming path parses it
+		document: !htmlcontext.inline,
 	});
 
 	Tap.dispatch(

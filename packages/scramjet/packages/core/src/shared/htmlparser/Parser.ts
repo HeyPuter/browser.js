@@ -9,6 +9,7 @@ import {
     Object_hasOwn,
     Object_setPrototypeOf,
     RegExp_exec,
+    String_charCodeAt,
     String_fromCodePoint as fromCodePoint,
     String_slice,
     String_toLowerCase,
@@ -114,6 +115,53 @@ const voidElements = new SafeSet([
 ]);
 
 const foreignContextElements = new SafeSet(["math", "svg"]);
+
+/**
+ * Start tags that leave foreign content for HTML (the HTML Standard's rules
+ * for parsing tokens in foreign content). `font` does too, with a `color`,
+ * `face` or `size` attribute; the parser decides that before it has read
+ * them, so it isn't here.
+ */
+const foreignBreakoutElements = new SafeSet([
+    "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div",
+    "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "head",
+    "hr", "i", "img", "li", "listing", "menu", "meta", "nobr", "ol", "p",
+    "pre", "ruby", "s", "small", "span", "strong", "strike", "sub", "sup",
+    "table", "tt", "u", "ul", "var",
+]);
+
+/** HTML integration points in SVG. */
+const svgIntegrationElements = new SafeSet(["foreignObject", "desc", "title"]);
+
+/** MathML text integration points (`annotation-xml` is decided by its encoding). */
+const mathIntegrationElements = new SafeSet(["mi", "mo", "mn", "ms", "mtext"]);
+
+/** Start tags that set the frameset-ok flag to "not ok". */
+const framesetNotOkElements = new SafeSet([
+    "body", "pre", "listing", "li", "dd", "dt", "button", "applet",
+    "marquee", "object", "table", "area", "br", "embed", "img", "keygen",
+    "wbr", "input", "hr", "textarea", "xmp", "iframe", "select",
+]);
+
+/** Elements whose text is raw text or RCDATA, which leaves frameset-ok alone. */
+const textOnlyElements = new SafeSet([
+    "script", "style", "title", "xmp", "iframe", "noembed", "noframes",
+    "noscript", "plaintext",
+]);
+
+function isHtmlWhitespace(c: string): boolean {
+    return c === " " || c === "\t" || c === "\n" || c === "\f" || c === "\r";
+}
+
+/** ASCII lowercase, and nothing else. */
+function asciiLower(s: string): string {
+    let out = "";
+    for (let i = 0; i < s.length; i++) {
+        const c = String_charCodeAt(s, i);
+        out += fromCodePoint(c >= 0x41 && c <= 0x5a ? c + 0x20 : c);
+    }
+    return out;
+}
 
 /**
  * Elements that can be used to integrate HTML content within foreign namespaces (e.g., SVG or MathML).
@@ -256,6 +304,13 @@ export interface ParserOptions {
      * @default true
      */
     scriptingEnabled?: boolean;
+
+    /**
+     * Scramjet addition: the input is a whole document, not a fragment, so a
+     * `<frameset>` can take the body's place.
+     * @default false
+     */
+    document?: boolean;
 }
 
 /**
@@ -330,6 +385,17 @@ export class Parser implements Callbacks {
     private readonly htmlMode: boolean;
     private readonly tokenizer: Tokenizer;
 
+    /** Scramjet: whether the start tag being read ended in `/>`. */
+    selfClosing = false;
+    /** Scramjet: whether the start tag being read is in foreign content. */
+    private openTagForeign = false;
+    /** Scramjet: an `annotation-xml` start tag's `encoding`, read so far. */
+    private annotationEncoding: string | null = null;
+    /** Scramjet: the frameset-ok flag. */
+    private framesetOk = true;
+    /** Scramjet: a frameset has taken the body's place. */
+    private inFrameset = false;
+
     private readonly buffers: NullArray<string> = nullArray();
     private bufferOffset = 0;
     /** The index of the last written buffer. Used when resuming after a `pause()`. */
@@ -370,6 +436,7 @@ export class Parser implements Callbacks {
      */
     ontext(start: number, endIndex: number): void {
         const data = this.getSlice(start, endIndex);
+        this.noteText(data);
         this.endIndex = endIndex - 1;
         this.cbs.ontext?.(data);
         this.startIndex = endIndex;
@@ -381,14 +448,80 @@ export class Parser implements Callbacks {
      * @internal
      */
     ontextentity(cp: number, endIndex: number): void {
+        const data = fromCodePoint(cp);
+        this.noteText(data);
         this.endIndex = endIndex - 1;
-        this.cbs.ontext?.(fromCodePoint(cp));
+        this.cbs.ontext?.(data);
         this.startIndex = endIndex;
     }
 
     /** @internal */
     isInForeignContext(): boolean {
         return this.foreignContext[0] !== ForeignContext.None;
+    }
+
+    /** @internal */
+    isCdataAllowed(): boolean {
+        return (
+            !this.htmlMode ||
+            !!this.options.recognizeCDATA ||
+            this.isInForeignContext()
+        );
+    }
+
+    /** @internal */
+    isInFrameset(): boolean {
+        return this.inFrameset;
+    }
+
+    /** @internal */
+    onclosetagend(endIndex: number): void {
+        this.endIndex = endIndex;
+        this.startIndex = endIndex + 1;
+    }
+
+    /** Text other than whitespace, outside raw text, sets frameset-ok to "not ok". */
+    private noteText(data: string) {
+        if (!this.framesetOk || this.inFrameset) return;
+        if (this.stack.length > 0 && textOnlyElements.has(this.stack[0])) return;
+        for (let i = 0; i < data.length; i++) {
+            if (!isHtmlWhitespace(data[i])) {
+                this.framesetOk = false;
+                return;
+            }
+        }
+    }
+
+    /**
+     * Scramjet: a start tag in a document, by the tree builder's frameset
+     * rules. Whether it is ignored.
+     */
+    private framesetIgnores(name: string): boolean {
+        if (
+            !this.options.document ||
+            this.isInForeignContext() ||
+            Array_includes(this.stack, "template")
+        ) {
+            return false;
+        }
+        if (this.inFrameset) {
+            return name !== "frameset" && name !== "frame" && name !== "noframes" && name !== "html";
+        }
+        if (name === "frameset") {
+            for (let i = 0; i < this.stack.length; i++) {
+                const open = this.stack[i];
+                if (open !== "html" && open !== "head" && open !== "body") return true;
+            }
+            if (!this.framesetOk) return true;
+            // it takes the place of the body, or comes after the head
+            while (this.stack.length > 0 && this.stack[0] !== "html") {
+                this.popElement(true);
+            }
+            this.inFrameset = true;
+            return false;
+        }
+        if (framesetNotOkElements.has(name)) this.framesetOk = false;
+        return false;
     }
 
     /** @internal */
@@ -461,16 +594,39 @@ export class Parser implements Callbacks {
     private emitOpenTag(name: string) {
         this.openTagStart = this.startIndex;
         this.tagname = name;
+        this.selfClosing = false;
+        this.annotationEncoding = null;
 
         /*
-         * The spec ignores a second <form> when one is already open.
-         * Setting tagname to "" suppresses all downstream effects: attribs
-         * stays null so endOpenTag is a no-op, and closeCurrentTag can't
-         * match "" on the stack.
+         * The spec ignores a second <form> when one is already open, outside
+         * a template. Setting tagname to "" suppresses all downstream
+         * effects: attribs stays null so endOpenTag is a no-op, and
+         * closeCurrentTag can't match "" on the stack.
          */
-        if (this.htmlMode && name === "form" && Array_includes(this.stack, "form")) {
+        if (
+            this.htmlMode &&
+            name === "form" &&
+            Array_includes(this.stack, "form") &&
+            !Array_includes(this.stack, "template")
+        ) {
             this.tagname = "";
             return;
+        }
+
+        if (this.htmlMode && this.framesetIgnores(name)) {
+            this.tagname = "";
+            return;
+        }
+
+        // Scramjet: these start tags leave foreign content
+        if (
+            this.htmlMode &&
+            this.isInForeignContext() &&
+            foreignBreakoutElements.has(name)
+        ) {
+            while (this.stack.length > 0 && this.isInForeignContext()) {
+                this.popElement(true);
+            }
         }
 
         const impliesClose = this.htmlMode && openImpliesClose.get(name);
@@ -480,16 +636,47 @@ export class Parser implements Callbacks {
                 this.popElement(true);
             }
         }
+        this.openTagForeign = this.isInForeignContext();
         if (!this.isVoidElement(name)) {
+            /*
+             * Scramjet: what namespace the element is in follows the one it
+             * is opened in: `svg` and `math` start SVG and MathML only from
+             * HTML (or `svg` from an `annotation-xml`), and an element is an
+             * HTML integration point only in its own namespace. Every one of
+             * these names pushes a context, so popping stays in step.
+             */
+            const current = this.foreignContext[0];
+            const parent = this.stack.length > 0 ? this.stack[0] : "";
             Array_unshift(this.stack, name);
 
             if (this.htmlMode) {
                 if (name === "svg") {
-                    Array_unshift(this.foreignContext, ForeignContext.Svg);
+                    Array_unshift(
+                        this.foreignContext,
+                        current === ForeignContext.None ||
+                            (current === ForeignContext.MathML &&
+                                parent === "annotation-xml")
+                            ? ForeignContext.Svg
+                            : current,
+                    );
                 } else if (name === "math") {
-                    Array_unshift(this.foreignContext, ForeignContext.MathML);
+                    Array_unshift(
+                        this.foreignContext,
+                        current === ForeignContext.None
+                            ? ForeignContext.MathML
+                            : current,
+                    );
                 } else if (htmlIntegrationElements.has(name)) {
-                    Array_unshift(this.foreignContext, ForeignContext.None);
+                    // `annotation-xml` is decided at the end of its start tag
+                    Array_unshift(
+                        this.foreignContext,
+                        (current === ForeignContext.Svg &&
+                            svgIntegrationElements.has(name)) ||
+                            (current === ForeignContext.MathML &&
+                                mathIntegrationElements.has(name))
+                            ? ForeignContext.None
+                            : current,
+                    );
                 }
             }
         }
@@ -499,6 +686,22 @@ export class Parser implements Callbacks {
 
     private endOpenTag(isImplied: boolean) {
         this.startIndex = this.openTagStart;
+
+        /*
+         * Scramjet: a MathML `annotation-xml` is an HTML integration point
+         * when its encoding is `text/html` or `application/xhtml+xml`.
+         */
+        if (
+            this.tagname === "annotation-xml" &&
+            this.stack[0] === "annotation-xml" &&
+            this.foreignContext[0] === ForeignContext.MathML &&
+            this.annotationEncoding !== null
+        ) {
+            const encoding = asciiLower(this.annotationEncoding);
+            if (encoding === "text/html" || encoding === "application/xhtml+xml") {
+                this.foreignContext[0] = ForeignContext.None;
+            }
+        }
 
         if (this.attribs) {
             this.cbs.onopentag?.(this.tagname, this.attribs, isImplied);
@@ -575,7 +778,13 @@ export class Parser implements Callbacks {
      */
     onselfclosingtag(endIndex: number): void {
         this.endIndex = endIndex;
-        if (this.recognizeSelfClosing || this.isInForeignContext()) {
+        this.selfClosing = true;
+        /*
+         * Scramjet: whether the tag is in foreign content is decided before
+         * it is opened: `<svg><title/>` closes the title, though opening it
+         * entered HTML.
+         */
+        if (this.recognizeSelfClosing || this.openTagForeign) {
             this.closeCurrentTag(false);
 
             // Set `startIndex` for next node
@@ -667,6 +876,13 @@ export class Parser implements Callbacks {
 
         if (this.attribs && !Object_hasOwn(this.attribs, this.attribname)) {
             this.attribs[this.attribname] = this.attribvalue;
+        }
+        if (
+            this.tagname === "annotation-xml" &&
+            this.attribname === "encoding" &&
+            this.annotationEncoding === null
+        ) {
+            this.annotationEncoding = this.attribvalue;
         }
         this.attribvalue = "";
     }
@@ -790,6 +1006,9 @@ export class Parser implements Callbacks {
         this.attribvalue = "";
         this.attribs = null;
         this.stack.length = 0;
+        this.framesetOk = true;
+        this.inFrameset = false;
+        this.selfClosing = false;
         this.startIndex = 0;
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);
