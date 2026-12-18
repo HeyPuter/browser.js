@@ -79,6 +79,17 @@ export class SingletonBox {
 	attributeMapTargets: _WeakMap<NamedNodeMap, NamedNodeMap> = new _WeakMap();
 
 	/**
+	 * What each `DOMStringList` scramjet answers for says, keyed on the real
+	 * list, and the real list behind each wrapper handed out in its place.
+	 *
+	 * Shared rather than per-client because a list is reachable from every
+	 * frame that can reach its owner, and `DOMStringList.prototype.item` from
+	 * any of those realms has to give the same answer.
+	 */
+	stringListContents: _WeakMap<DOMStringList, string[]> = new _WeakMap();
+	stringListTargets: _WeakMap<DOMStringList, DOMStringList> = new _WeakMap();
+
+	/**
 	 * Each element's [[CryptographicNonce]] - what the `nonce` IDL attribute
 	 * answers with. Kept apart from the content attribute because the spec
 	 * does: writing `el.nonce` changes only the slot, and a page reading
