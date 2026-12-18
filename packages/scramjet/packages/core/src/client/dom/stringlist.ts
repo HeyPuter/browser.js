@@ -104,6 +104,7 @@ export function wrapStringList(
 		},
 	});
 	client.box.stringListContents.set(wrapper, strings);
+	client.box.receiverTargets.set(wrapper, native);
 
 	return wrapper;
 }

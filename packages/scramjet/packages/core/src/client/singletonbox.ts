@@ -89,6 +89,17 @@ export class SingletonBox {
 	stringListContents: _WeakMap<DOMStringList, string[]> = new _WeakMap();
 
 	/**
+	 * The native object behind each Proxy scramjet hands out in its place (an
+	 * element's `attributes`, `location.ancestorOrigins`).
+	 *
+	 * A call `Intercept` gives back to the native - an argument list the
+	 * binding rejects, so the native raises its own error - has to reach an
+	 * object the native can brand check. Handed the Proxy it would say
+	 * "Illegal invocation" instead of naming the bad argument.
+	 */
+	receiverTargets: _WeakMap<object, object> = new _WeakMap();
+
+	/**
 	 * Each element's [[CryptographicNonce]] - what the `nonce` IDL attribute
 	 * answers with. Kept apart from the content attribute because the spec
 	 * does: writing `el.nonce` changes only the slot, and a page reading
