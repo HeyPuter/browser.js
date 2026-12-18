@@ -95,15 +95,14 @@ export class SingletonBox {
 	attributeStandInOwners: _WeakMap<Attr, Element> = new _WeakMap();
 
 	/**
-	 * What each `DOMStringList` scramjet answers for says, keyed on the real
-	 * list, and the real list behind each wrapper handed out in its place.
+	 * What each `DOMStringList` wrapper scramjet hands out says - see
+	 * `dom/stringlist.ts`.
 	 *
 	 * Shared rather than per-client because a list is reachable from every
 	 * frame that can reach its owner, and `DOMStringList.prototype.item` from
 	 * any of those realms has to give the same answer.
 	 */
 	stringListContents: _WeakMap<DOMStringList, string[]> = new _WeakMap();
-	stringListTargets: _WeakMap<DOMStringList, DOMStringList> = new _WeakMap();
 
 	/**
 	 * Each element's [[CryptographicNonce]] - what the `nonce` IDL attribute
