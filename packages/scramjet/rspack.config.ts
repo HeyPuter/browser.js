@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
@@ -160,54 +160,65 @@ class TypeScriptDeclarationsPlugin {
 		this.useAlias = useAlias;
 	}
 
+	// several configs can emit declarations into the same directory (and the
+	// same temp dir); runs for one directory are chained so they never overlap
+	private static queues = new Map<string, Promise<void>>();
+
 	apply(compiler: WebpackCompiler) {
 		// awaited so a build only reports done once the declarations exist
-		compiler.hooks.afterEmit.tapPromise(
-			"TypeScriptDeclarationsPlugin",
-			async () => {
-				try {
-					console.log(`Generating TypeScript declarations for ${this.dir}...`);
-					try {
-						const { stdout, stderr } = await execAsync(
-							`pnpm exec tsc --project ${this.tsconfigName}`,
-							{ cwd: this.dir }
-						);
-						if (stdout) console.log(stdout);
-						if (stderr && !stderr.includes("TS")) console.error(stderr);
-					} catch (tscError: any) {
-						// tsc exits with error code if there are TS errors, but still generates files
-						// Only log if it's not a TypeScript compilation error
-						if (tscError.code !== 2) {
-							throw tscError;
-						}
-						// if (tscError.stdout) console.log(tscError.stdout);
-						// if (tscError.stderr) console.warn(tscError.stderr);
-					}
+		compiler.hooks.afterEmit.tapPromise("TypeScriptDeclarationsPlugin", () => {
+			const queues = TypeScriptDeclarationsPlugin.queues;
+			const run = (queues.get(this.dir) ?? Promise.resolve())
+				.catch(() => {})
+				.then(() => this.generate());
+			queues.set(this.dir, run);
+			return run.finally(() => {
+				if (queues.get(this.dir) === run) queues.delete(this.dir);
+			});
+		});
+	}
 
-					if (this.useAlias) {
-						const aliasResult = await execAsync(
-							`pnpm exec tsc-alias --project ${this.tsconfigName}`,
-							{ cwd: this.dir }
-						);
-						if (aliasResult.stdout) console.log(aliasResult.stdout);
-						if (aliasResult.stderr) console.error(aliasResult.stderr);
-					}
-
-					try {
-						await execAsync(`rm -rf ${this.tempDir}`, { cwd: this.dir });
-					} catch (e) {}
-
-					console.log(
-						`TypeScript declarations generated successfully for ${this.dir}`
-					);
-				} catch (error: any) {
-					console.error(
-						`Error generating TypeScript declarations for ${this.dir}:`,
-						error.message
-					);
-				}
+	async generate() {
+		console.log(`Generating TypeScript declarations for ${this.dir}...`);
+		try {
+			try {
+				const { stdout, stderr } = await execAsync(
+					`pnpm exec tsc --project ${this.tsconfigName}`,
+					{ cwd: this.dir }
+				);
+				if (stdout) console.log(stdout);
+				if (stderr && !stderr.includes("TS")) console.error(stderr);
+			} catch (tscError: any) {
+				// exit code 2 means type diagnostics; declarations are still emitted
+				if (tscError.code !== 2) throw tscError;
 			}
-		);
+
+			if (this.useAlias) {
+				const aliasResult = await execAsync(
+					`pnpm exec tsc-alias --project ${this.tsconfigName}`,
+					{ cwd: this.dir }
+				);
+				if (aliasResult.stdout) console.log(aliasResult.stdout);
+				if (aliasResult.stderr) console.error(aliasResult.stderr);
+			}
+
+			await rm(resolve(this.dir, this.tempDir), {
+				recursive: true,
+				force: true,
+			});
+
+			console.log(
+				`TypeScript declarations generated successfully for ${this.dir}`
+			);
+		} catch (error: any) {
+			if (error.stdout) console.error(error.stdout);
+			if (error.stderr) console.error(error.stderr);
+			// anything other than type diagnostics means the declarations are
+			// missing or stale, which should fail the build rather than log
+			throw new Error(
+				`Error generating TypeScript declarations for ${this.dir}: ${error.message}`
+			);
+		}
 	}
 }
 

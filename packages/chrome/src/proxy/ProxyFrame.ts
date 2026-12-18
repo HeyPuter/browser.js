@@ -18,7 +18,10 @@ export class ProxyFrame {
 		const prefix = controller.prefix;
 
 		this.frame.src = rewriteUrl(url, controller.fetchHandler.context, {
-			origin: prefix, // origin/base don't matter here because we're always sending an absolute URL
+			// origin/base don't matter here because we're always sending an absolute URL
+			//@ts-expect-error TODO: fix branded types leaking into core api
+			origin: prefix,
+			//@ts-expect-error TODO: fix branded types leaking into core api
 			base: prefix,
 		});
 	}
