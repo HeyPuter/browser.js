@@ -36,7 +36,7 @@ export default defineConfig({
 			verticalTabJustify: "left",
 			sidebarWidth: null,
 			sidebarCollapsed: false,
-			sidebarExpandOnHover: true,
+			sidebarExpandOnHover: false,
 			uiProfile: "default",
 			themeId: "dark",
 			followSystemTheme: false,
