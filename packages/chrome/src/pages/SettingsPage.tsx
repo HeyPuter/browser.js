@@ -1092,6 +1092,41 @@ export function SettingsPage(
 											</div>
 										</section>
 									)}
+								{use(settingsService.settings.tabLayout)
+									.map((l) => l === "hybrid")
+									.and(
+										<section class="setting-section">
+											<div class="section-header">
+												<h2>Collapsed Sidebar</h2>
+											</div>
+											<div class="section-content">
+												<div class="setting-group">
+													<div class="checkbox-option">
+														<Checkbox
+															value={use(
+																settingsService.settings.sidebarExpandOnHover
+															)}
+															id="sidebar-expand-on-hover"
+															on:change={(value: boolean) => {
+																settingsService.settings.sidebarExpandOnHover =
+																	value;
+															}}
+														/>
+														<label
+															for="sidebar-expand-on-hover"
+															class="label-multiline"
+														>
+															<span>Expand on hover</span>
+															<span class="description">
+																Show full tab titles while the pointer is over
+																the collapsed sidebar.
+															</span>
+														</label>
+													</div>
+												</div>
+											</div>
+										</section>
+									)}
 								<section class="setting-section">
 									<div class="section-header">
 										<h2>Density</h2>

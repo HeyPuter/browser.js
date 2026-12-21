@@ -42,6 +42,8 @@ export function Sidebar(
 			collapsible?: boolean;
 			collapsed?: boolean;
 			setCollapsed?: (collapsed: boolean) => void;
+			// Hovering the collapsed strip expands it over the page.
+			expandOnHover?: boolean;
 		},
 		{
 			visualtabs: VisualTab[];
@@ -330,6 +332,7 @@ export function Sidebar(
 	};
 
 	const startPeek = () => {
+		if (!this.expandOnHover) return;
 		if (!isCollapsed() || resizing || this.peeking) return;
 		clearTimeout(peekTimer);
 		peekTimer = window.setTimeout(() => {
@@ -370,6 +373,16 @@ export function Sidebar(
 		if (this.container.matches(":hover")) return;
 		this.peeking = false;
 	};
+
+	// Turning hover expansion off while the pointer has the strip expanded
+	// collapses it again. Keyboard focus still expands it.
+	use(this.expandOnHover).listen((expandOnHover) => {
+		if (expandOnHover) return;
+		clearTimeout(peekTimer);
+		if (this.peeking && !this.container.querySelector(":focus-visible")) {
+			this.peeking = false;
+		}
+	});
 
 	use(this.collapsed).listen((collapsed) => {
 		if (!this.collapsible) return;

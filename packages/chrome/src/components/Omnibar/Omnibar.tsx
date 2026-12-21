@@ -416,6 +416,11 @@ Omnibar.style = css`
 		transform: scaleX(-1);
 	}
 
+	/* Sit on the same side as the sidebar it controls. */
+	:global(.sidebar-right) :scope.horizontal .sidebar-toggle {
+		order: 1;
+	}
+
 	.top-row,
 	.button-group,
 	.omnibox-row {
