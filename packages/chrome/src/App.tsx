@@ -159,6 +159,7 @@ export function App(
 						}}
 						collapsible={layout === "hybrid"}
 						collapsed={use(settingsService.settings.sidebarCollapsed)}
+						expandOnHover={use(settingsService.settings.sidebarExpandOnHover)}
 						setCollapsed={(collapsed: boolean) => {
 							settingsService.settings.sidebarCollapsed = collapsed;
 						}}

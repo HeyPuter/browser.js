@@ -11,6 +11,8 @@ export type Settings = {
 	sidebarWidth: number | null;
 	// Hybrid layout only: shrink the sidebar to a favicon-only strip.
 	sidebarCollapsed: boolean;
+	// Hybrid layout only: hovering the collapsed strip expands it over the page.
+	sidebarExpandOnHover: boolean;
 	uiProfile: "default" | "compact" | "touch";
 	// Style tweaks. Independent axes, each with a build-time configurable
 	// default; see ../tweaks.ts.
@@ -42,6 +44,7 @@ export type SettingsServiceState = {
 		verticalTabJustify: "left" | "right";
 		sidebarWidth: number | null;
 		sidebarCollapsed: boolean;
+		sidebarExpandOnHover: boolean;
 		themeId: ThemeId;
 		followSystemTheme: boolean;
 		lightThemeId: ThemeId;
@@ -84,6 +87,7 @@ export class SettingsService extends Service {
 				verticalTabJustify: this.settings.verticalTabJustify,
 				sidebarWidth: this.settings.sidebarWidth,
 				sidebarCollapsed: this.settings.sidebarCollapsed,
+				sidebarExpandOnHover: this.settings.sidebarExpandOnHover,
 				themeId: this.settings.themeId,
 				followSystemTheme: this.settings.followSystemTheme,
 				lightThemeId: this.settings.lightThemeId,
