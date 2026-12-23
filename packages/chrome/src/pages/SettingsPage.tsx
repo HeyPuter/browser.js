@@ -1390,7 +1390,7 @@ export function SettingsPage(
 														httpCache.bust();
 														clearScriptRewrites(
 															controllers.map((c) => c.fetchHandler)
-														);
+														).catch(console.error);
 														faviconService.clearCache();
 														// window.location.reload();
 													}

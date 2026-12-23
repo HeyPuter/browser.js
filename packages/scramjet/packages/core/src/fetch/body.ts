@@ -91,7 +91,7 @@ export async function rewriteBody(
 				// a blob URL names one page's object, so its script can't come back
 				// in a later session, and `no-store` asks not to be kept for one
 				const persist =
-					!response.url.startsWith("blob:") &&
+					parsed.url.protocol !== "blob:" &&
 					!/\bno-store\b/i.test(response.headers.get("cache-control") ?? "");
 				let rewritten =
 					(await reusedRewrite(
@@ -343,7 +343,7 @@ async function reusedRewrite(
 		"\0" +
 		(parsed.meta.initiatorOrigin ?? parsed.meta.origin.origin) +
 		"\0" +
-		handler.rewriteFingerprint(url);
+		handler.rewriteFingerprint(parsed.url.href);
 	const prefix = handler.context.prefix.pathname;
 
 	const entry = handler.scriptRewrites.get(key);
