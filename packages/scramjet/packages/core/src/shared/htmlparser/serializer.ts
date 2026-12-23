@@ -290,7 +290,7 @@ function formatAttributes(
 	attributes: { [name: string]: unknown },
 	xmlMode: XmlMode
 ) {
-	const encode = xmlMode ? encodeXML : escapeAttribute;
+	const encode = xmlMode === true ? encodeXML : escapeAttribute;
 
 	const keys = Object_keys(attributes);
 	let output = "";
@@ -475,8 +475,9 @@ function renderTag(element: Element, xmlMode: XmlMode) {
 		tag += ` ${attribs}`;
 	}
 
-	// In XML mode or foreign mode, childless elements self-close
-	if (element.children.length === 0 && xmlMode) {
+	// In XML mode, childless elements self-close. The HTML serializer writes an
+	// end tag for them, in SVG and MathML too
+	if (element.children.length === 0 && xmlMode === true) {
 		tag += "/>";
 	} else {
 		tag += ">";
@@ -502,7 +503,7 @@ function renderText(element: Text, xmlMode: XmlMode) {
 			unencodedElements.has((element.parent as Element).name)
 		)
 	) {
-		data = xmlMode ? encodeXML(data) : escapeText(data);
+		data = xmlMode === true ? encodeXML(data) : escapeText(data);
 	}
 
 	return data;

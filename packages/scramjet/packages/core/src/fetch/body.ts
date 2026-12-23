@@ -123,12 +123,17 @@ export async function rewriteBody(
  */
 const SNIFF_BYTES = 1024;
 
-/** a document's body, rewritten as it arrives */
-function streamHtml(
+/**
+ * A document's body, rewritten as it arrives.
+ *
+ * Resolves once there is something to send, so a body that fails before then
+ * fails the fetch, whose caller can still answer with something else.
+ */
+async function streamHtml(
 	body: ReadableStream<Uint8Array>,
 	contentType: string | null,
 	rewriter: StreamingHtmlRewriter
-): ReadableStream<Uint8Array> {
+): Promise<ReadableStream<Uint8Array>> {
 	const reader = body.getReader();
 	let decoder: InstanceType<typeof _TextDecoder> | null = null;
 	let head: Uint8Array[] = [];
@@ -157,34 +162,33 @@ function streamHtml(
 		return rewriter.write(decoder.decode(all, { stream: true }));
 	};
 
+	/** the next piece of output, or the last */
+	const next = async (): Promise<{ text: string; done: boolean }> => {
+		try {
+			for (;;) {
+				const { done, value } = await reader.read();
+				const text = done
+					? (decoder ? "" : startDecoding()) +
+						rewriter.write(decoder!.decode()) +
+						rewriter.end()
+					: decode(value);
+				if (text || done) return { text, done };
+			}
+		} catch (e) {
+			reader.cancel(e).catch(() => {});
+			throw e;
+		}
+	};
+	let first: Awaited<ReturnType<typeof next>> | null = await next();
+
 	return new ReadableStream<Uint8Array>({
 		async pull(controller) {
-			try {
-				for (;;) {
-					const { done, value } = await reader.read();
-					if (done) {
-						const text =
-							(decoder ? "" : startDecoding()) +
-							rewriter.write(decoder!.decode()) +
-							rewriter.end();
-						if (text) controller.enqueue(TextEncoder_encode(text));
-						controller.close();
-
-						return;
-					}
-					const text = decode(value);
-					if (text) {
-						controller.enqueue(TextEncoder_encode(text));
-
-						return;
-					}
-				}
-			} catch (e) {
-				// a document cut off where the rewrite failed, rather than
-				// the rest of it going out unrewritten
-				controller.error(e);
-				reader.cancel(e).catch(() => {});
-			}
+			// if this throws, the document is cut off where the rewrite failed,
+			// rather than the rest of it going out unrewritten
+			const { text, done } = first ?? (await next());
+			first = null;
+			if (text) controller.enqueue(TextEncoder_encode(text));
+			if (done) controller.close();
 		},
 		cancel(reason) {
 			return reader.cancel(reason);

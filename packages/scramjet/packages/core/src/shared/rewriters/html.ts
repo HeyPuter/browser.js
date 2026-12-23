@@ -427,8 +427,8 @@ export class StreamingHtmlRewriter {
 	}
 
 	/**
-	 * An element in a script or style, in SVG or MathML: the text before it
-	 * goes out rewritten now, as a tree's first text child was, and the rest
+	 * An element or comment in a script or style, in SVG or MathML: the text
+	 * before it goes out rewritten now, as a tree's first text child was, and the rest
 	 * as it came.
 	 */
 	private release() {
@@ -464,6 +464,7 @@ export class StreamingHtmlRewriter {
 	}
 
 	oncomment(data: string) {
+		if (this.held) this.release();
 		if (this.ending && !this.injected) {
 			this.tailComment = { start: this.parser.startIndex, data };
 		}
@@ -527,8 +528,6 @@ function rewriteHtmlInner(
 		startingForeignContext: htmlcontext.foreignContext,
 		xmlMode: htmlcontext.xmlMode,
 		scriptingEnabled: htmlcontext.scriptingEnabled,
-		// a document the service worker serves, as the streaming path parses it
-		document: !htmlcontext.inline,
 	});
 
 	Tap.dispatch(

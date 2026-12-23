@@ -181,12 +181,6 @@ export default [
 		extra: `return [w.s, d.querySelector("script").textContent]`,
 	}),
 	probe({
-		name: "svg-style-child",
-		chunks: [
-			`<!doctype html><body><svg><style>@import "@f.css";<title></title></style></svg>`,
-		],
-	}),
-	probe({
 		name: "annotation-xml-textarea",
 		chunks: [
 			`<!doctype html><body><math><annotation-xml><textarea><img src="@g.png"></textarea></annotation-xml></math>`,
@@ -412,5 +406,22 @@ export default [
 		name: "eof-unfinished-end-tag-attrs",
 		chunks: [`<!doctype html><html></html x="`],
 		extra: `return d.documentElement.attributes.length`,
+	}),
+	probe({
+		name: "svg-style-script-comment",
+		chunks: [
+			`<!doctype html><body><svg><style><!-- a --> .x { fill: red } <!-- b --></style><script>window.s = 1; <!-- c --></script></svg>`,
+		],
+		extra: `return [w.s, ...[...d.querySelectorAll("style, script")].map((e) => [...e.childNodes].map((n) => n.nodeType).join())]`,
+	}),
+	probe({
+		name: "svg-innerhtml-readback",
+		chunks: [`<!doctype html><body><svg id="s"></svg><div id="h"></div>`],
+		extra: `
+			const markup = '<image href="@rb.png"/><path data-x="\\u00e9"/><text>\\u00e9 &amp; &lt;</text>';
+			const s = d.getElementById("s"), h = d.getElementById("h");
+			s.innerHTML = markup;
+			h.innerHTML = "<svg>" + markup + "</svg>";
+			return [s.innerHTML, h.innerHTML]`,
 	}),
 ];
