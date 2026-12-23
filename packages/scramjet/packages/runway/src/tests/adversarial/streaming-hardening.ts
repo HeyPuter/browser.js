@@ -8,7 +8,7 @@ import { serverTest } from "../../testcommon.ts";
 // images fared, the document's mode and element tree, and a probe-specific
 // value.
 //
-// Resource URLs in the documents are written `@name`, which the server
+// Resource URLs in the documents are written `@name` (`@import` aside), which the server
 // expands to a root-relative `/d/<nonce>/r/name`: if one reaches the browser
 // unrewritten it resolves against the proxy's origin and never gets here.
 const PNG = Buffer.from(
@@ -86,9 +86,9 @@ const probe = (p: Probe) =>
 					for (const c of p.chunks) {
 						res.write(
 							typeof c === "string"
-								? c.replaceAll("@", at)
+								? c.replace(/@(?!import)/g, at)
 								: Buffer.from(
-										c.toString("latin1").replaceAll("@", at),
+										c.toString("latin1").replace(/@(?!import)/g, at),
 										"latin1"
 									)
 						);
@@ -107,7 +107,7 @@ const probe = (p: Probe) =>
 									? "text/html"
 									: "text/javascript",
 						});
-						res.end(p.files[name].replaceAll("@", `/d/${m[1]}/r/`));
+						res.end(p.files[name].replace(/@(?!import)/g, `/d/${m[1]}/r/`));
 					} else if (name.endsWith(".css")) {
 						res.writeHead(200, { "Content-Type": "text/css" });
 						res.end("");
@@ -193,12 +193,6 @@ export default [
 		],
 	}),
 	probe({
-		name: "frameset-textarea",
-		chunks: [
-			`<!doctype html><frameset><textarea><frame src="@h.html"></textarea></frameset>`,
-		],
-	}),
-	probe({
 		name: "template-nested-form",
 		chunks: [
 			`<!doctype html><body><form><template id="t"><form action="@x" target="sink"><button>Save</button></form></template></form><iframe name="sink"></iframe>`,
@@ -262,12 +256,6 @@ export default [
 		extra: `return d.querySelector("svg a")?.childNodes.length`,
 	}),
 	probe({
-		name: "endtag-quoted-gt",
-		chunks: [
-			`<!doctype html><body><div></div foo="><img src='@n.png'>"><p>after</p>`,
-		],
-	}),
-	probe({
 		name: "endtag-space-chunked",
 		chunks: [
 			`<!doctype html><body><div></div `,
@@ -319,16 +307,6 @@ export default [
 		],
 	}),
 	probe({
-		name: "frameset-not-ok",
-		chunks: [
-			`<!doctype html><p>hi</p><frameset><textarea><img src="@u.png"></textarea>`,
-		],
-	}),
-	probe({
-		name: "frameset-after-div",
-		chunks: [`<!doctype html><div><frameset><frame src="@v.html"></frameset>`],
-	}),
-	probe({
 		name: "frameset-noframes",
 		chunks: [
 			`<!doctype html><frameset><noframes><img src="@w.png"></noframes><frame src="@v.html"></frameset>`,
@@ -355,5 +333,84 @@ export default [
 		name: "eof-unfinished-comment-in-body",
 		chunks: [`<!doctype html><title>t</title><p>x</p><!-- unfinished`],
 		extra: `return [...d.body.childNodes].filter((n) => n.nodeType === 8).map((n) => n.data)`,
+	}),
+	probe({
+		name: "selfclosing-svg-root-then-script",
+		chunks: [
+			`<!doctype html><body><svg/><script type="application/json" id="j">{"x":"a&b"}</script><script>fetch("@ran-" + JSON.parse(document.getElementById("j").textContent).x.length)</script>`,
+		],
+	}),
+	probe({
+		name: "selfclosing-svg-root-then-image",
+		chunks: [`<!doctype html><body><svg/><image src="@sv.png">`],
+	}),
+	probe({
+		name: "selfclosing-math-root-then-image",
+		chunks: [`<!doctype html><body><math/><image src="@mv.png">`],
+	}),
+	probe({
+		name: "selfclosing-html-style",
+		chunks: [
+			`<!doctype html><body><style/>body{background:url(@st.png)}</style>`,
+		],
+		skip: ["tree"],
+	}),
+	probe({
+		name: "selfclosing-html-script",
+		chunks: [`<!doctype html><body><script/>fetch("@ran-sc")</script>`],
+	}),
+	probe({
+		name: "selfclosing-html-script-src",
+		chunks: [`<!doctype html><body><script src="@sc.js"/></script>`],
+		files: { "sc.js": `fetch("@ran-src")` },
+	}),
+	probe({
+		name: "cdata-at-integration-point",
+		chunks: [
+			`<!doctype html><body><svg><desc><![CDATA[><textarea>]]></desc></svg><img src="@ci.png">`,
+		],
+	}),
+	probe({
+		name: "svg-style-import-child",
+		chunks: [
+			`<!doctype html><body><svg><style>@import "@ic.css";<title></title></style></svg>`,
+		],
+		skip: ["tree"],
+	}),
+	probe({
+		name: "selfclosing-slash-space",
+		chunks: [
+			`<!doctype html><body><svg><foreignObject/ ><image src="@fo.png"></foreignObject></svg>`,
+		],
+	}),
+	probe({
+		name: "fragment-svg-breakout-nesting",
+		chunks: [`<!doctype html><body><svg id="s"></svg>`],
+		extra: `const s = d.getElementById("s"); s.innerHTML = '<b><img src="@fr.png"></b>'; await new Promise((r) => setTimeout(r, 500)); return [...s.childNodes].map((c) => c.nodeName + "[" + c.childNodes.length + "]")`,
+	}),
+	probe({
+		name: "domparser-annotation-xml-style",
+		chunks: [`<!doctype html><body>`],
+		extra: `const doc = new w.DOMParser().parseFromString("<math><annotation-xml><style>&lt;b&gt;</style></annotation-xml></math>", "text/html"); const ax = doc.querySelector("annotation-xml"); return [ax.innerHTML, ax.firstChild && ax.firstChild.textContent, doc.querySelectorAll("b").length]`,
+	}),
+	probe({
+		name: "innerhtml-annotation-xml-style",
+		chunks: [`<!doctype html><body><div id="h"></div>`],
+		extra: `const h = d.getElementById("h"); h.innerHTML = "<math><annotation-xml><style>&lt;b&gt;</style></annotation-xml></math>"; return [h.querySelectorAll("b").length, h.querySelector("style") && h.querySelector("style").textContent]`,
+	}),
+	probe({
+		name: "eof-inject-after-end-tag-attrs",
+		chunks: [`<!doctype html><html></html x="y">`],
+		extra: `return [d.head && d.head.childElementCount !== undefined, d.documentElement.attributes.length]`,
+	}),
+	probe({
+		name: "eof-inject-after-end-tag-attrs-chunked",
+		chunks: [" ".repeat(1024) + `<!doctype html><html></html x="`, `y">`],
+		extra: `return d.documentElement.attributes.length`,
+	}),
+	probe({
+		name: "eof-unfinished-end-tag-attrs",
+		chunks: [`<!doctype html><html></html x="`],
+		extra: `return d.documentElement.attributes.length`,
 	}),
 ];

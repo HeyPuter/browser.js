@@ -4503,15 +4503,6 @@ exports[`Events > end slash: non-void element ending with />, recognizeSelfClosi
     "startIndex": 0,
   },
   {
-    "$event": "closetag",
-    "data": [
-      "xx",
-      true,
-    ],
-    "endIndex": 6,
-    "startIndex": 0,
-  },
-  {
     "$event": "opentagname",
     "data": [
       "p",
@@ -4541,6 +4532,15 @@ exports[`Events > end slash: non-void element ending with />, recognizeSelfClosi
     "$event": "closetag",
     "data": [
       "p",
+      true,
+    ],
+    "endIndex": 24,
+    "startIndex": 24,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "xx",
       true,
     ],
     "endIndex": 24,

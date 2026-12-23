@@ -284,7 +284,6 @@ export class StreamingHtmlRewriter {
 	) {
 		this.parser = new Parser(this, {
 			scriptingEnabled: htmlcontext.scriptingEnabled,
-			document: true,
 		});
 	}
 
@@ -415,35 +414,44 @@ export class StreamingHtmlRewriter {
 			this.held = null;
 			// the end tag, or what implied it, starts where the text stopped;
 			// a self-closed one has none
-			const textEnd = held.selfClosing
-				? held.end
-				: Math_max(this.parser.startIndex, held.end);
-			const text =
-				held.text !== null ? held.text : this.slice(held.end, textEnd);
-			const element = new Element(
-				name,
-				held.element.attribs,
-				text ? [new Text(text)] : []
+			this.writeHeld(
+				held,
+				held.selfClosing ? held.end : Math_max(this.parser.startIndex, held.end)
 			);
-			traverseParsedHtml(element, this.context, this.meta);
-			const child = element.children[0];
-			const data = child && "data" in child ? child.data : "";
-			this.out +=
-				renderStartTag(element, held.selfClosing) +
-				(held.text !== null ? encodeXML(data) : data);
-			this.cursor = textEnd;
-			if (implied) return;
 		}
-		if (!implied) this.covered = this.parser.endIndex + 1;
+		// an end tag is done at its `>`: onclosetagend
 	}
 
+	onclosetagend() {
+		this.covered = this.parser.endIndex + 1;
+	}
+
+	/**
+	 * An element in a script or style, in SVG or MathML: the text before it
+	 * goes out rewritten now, as a tree's first text child was, and the rest
+	 * as it came.
+	 */
 	private release() {
 		const held = this.held!;
 		this.held = null;
-		traverseParsedHtml(held.element, this.context, this.meta);
-		this.out += renderStartTag(held.element, held.selfClosing);
-		// the text so far goes out as it came
-		this.cursor = held.end;
+		this.writeHeld(held, Math_max(this.parser.startIndex, held.end));
+	}
+
+	/** a held script or style's start tag and its text up to `textEnd`, rewritten */
+	private writeHeld(held: NonNullable<typeof this.held>, textEnd: number) {
+		const text = held.text !== null ? held.text : this.slice(held.end, textEnd);
+		const element = new Element(
+			held.element.name,
+			held.element.attribs,
+			text ? [new Text(text)] : []
+		);
+		traverseParsedHtml(element, this.context, this.meta);
+		const child = element.children[0];
+		const data = child && "data" in child ? child.data : "";
+		this.out +=
+			renderStartTag(element, held.selfClosing) +
+			(held.text !== null ? encodeXML(data) : data);
+		this.cursor = textEnd;
 	}
 
 	ontext(data: string) {

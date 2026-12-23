@@ -114,8 +114,6 @@ const voidElements = new SafeSet([
     "wbr",
 ]);
 
-const foreignContextElements = new SafeSet(["math", "svg"]);
-
 /**
  * Start tags that leave foreign content for HTML (the HTML Standard's rules
  * for parsing tokens in foreign content). `font` does too, with a `color`,
@@ -136,23 +134,6 @@ const svgIntegrationElements = new SafeSet(["foreignObject", "desc", "title"]);
 /** MathML text integration points (`annotation-xml` is decided by its encoding). */
 const mathIntegrationElements = new SafeSet(["mi", "mo", "mn", "ms", "mtext"]);
 
-/** Start tags that set the frameset-ok flag to "not ok". */
-const framesetNotOkElements = new SafeSet([
-    "body", "pre", "listing", "li", "dd", "dt", "button", "applet",
-    "marquee", "object", "table", "area", "br", "embed", "img", "keygen",
-    "wbr", "input", "hr", "textarea", "xmp", "iframe", "select",
-]);
-
-/** Elements whose text is raw text or RCDATA, which leaves frameset-ok alone. */
-const textOnlyElements = new SafeSet([
-    "script", "style", "title", "xmp", "iframe", "noembed", "noframes",
-    "noscript", "plaintext",
-]);
-
-function isHtmlWhitespace(c: string): boolean {
-    return c === " " || c === "\t" || c === "\n" || c === "\f" || c === "\r";
-}
-
 /** ASCII lowercase, and nothing else. */
 function asciiLower(s: string): string {
     let out = "";
@@ -162,24 +143,6 @@ function asciiLower(s: string): string {
     }
     return out;
 }
-
-/**
- * Elements that can be used to integrate HTML content within foreign namespaces (e.g., SVG or MathML).
- *
- * Entries must use the SVG-adjusted casing (e.g. "foreignObject" not
- * "foreignobject") since they are compared against adjusted tag names.
- */
-const htmlIntegrationElements = new SafeSet([
-    "mi",
-    "mo",
-    "mn",
-    "ms",
-    "mtext",
-    "annotation-xml",
-    "foreignObject",
-    "desc",
-    "title",
-]);
 
 const svgTagNameAdjustments = new SafeMap<string, string>([
     ["altglyph", "altGlyph"],
@@ -304,13 +267,6 @@ export interface ParserOptions {
      * @default true
      */
     scriptingEnabled?: boolean;
-
-    /**
-     * Scramjet addition: the input is a whole document, not a fragment, so a
-     * `<frameset>` can take the body's place.
-     * @default false
-     */
-    document?: boolean;
 }
 
 /**
@@ -330,6 +286,8 @@ export interface Handler {
     onend(): void;
     onerror(error: Error): void;
     onclosetag(name: string, isImplied: boolean): void;
+    /** Scramjet: the `>` of the end tag last reported has been read. */
+    onclosetagend(): void;
     onopentagname(name: string): void;
     /**
      *
@@ -391,10 +349,12 @@ export class Parser implements Callbacks {
     private openTagForeign = false;
     /** Scramjet: an `annotation-xml` start tag's `encoding`, read so far. */
     private annotationEncoding: string | null = null;
-    /** Scramjet: the frameset-ok flag. */
-    private framesetOk = true;
-    /** Scramjet: a frameset has taken the body's place. */
-    private inFrameset = false;
+    /** Scramjet: the namespace of the element whose start tag is being read. */
+    elementNamespace: "html" | "svg" | "math" = "html";
+    /** Scramjet: per open element (as `stack`), its namespace. */
+    private readonly stackNs: NullArray<ForeignContext> = nullArray();
+    /** Scramjet: per open element, whether it pushed a `foreignContext`. */
+    private readonly stackPushes: NullArray<boolean> = nullArray();
 
     private readonly buffers: NullArray<string> = nullArray();
     private bufferOffset = 0;
@@ -436,7 +396,6 @@ export class Parser implements Callbacks {
      */
     ontext(start: number, endIndex: number): void {
         const data = this.getSlice(start, endIndex);
-        this.noteText(data);
         this.endIndex = endIndex - 1;
         this.cbs.ontext?.(data);
         this.startIndex = endIndex;
@@ -448,10 +407,8 @@ export class Parser implements Callbacks {
      * @internal
      */
     ontextentity(cp: number, endIndex: number): void {
-        const data = fromCodePoint(cp);
-        this.noteText(data);
         this.endIndex = endIndex - 1;
-        this.cbs.ontext?.(data);
+        this.cbs.ontext?.(fromCodePoint(cp));
         this.startIndex = endIndex;
     }
 
@@ -470,58 +427,10 @@ export class Parser implements Callbacks {
     }
 
     /** @internal */
-    isInFrameset(): boolean {
-        return this.inFrameset;
-    }
-
-    /** @internal */
     onclosetagend(endIndex: number): void {
         this.endIndex = endIndex;
         this.startIndex = endIndex + 1;
-    }
-
-    /** Text other than whitespace, outside raw text, sets frameset-ok to "not ok". */
-    private noteText(data: string) {
-        if (!this.framesetOk || this.inFrameset) return;
-        if (this.stack.length > 0 && textOnlyElements.has(this.stack[0])) return;
-        for (let i = 0; i < data.length; i++) {
-            if (!isHtmlWhitespace(data[i])) {
-                this.framesetOk = false;
-                return;
-            }
-        }
-    }
-
-    /**
-     * Scramjet: a start tag in a document, by the tree builder's frameset
-     * rules. Whether it is ignored.
-     */
-    private framesetIgnores(name: string): boolean {
-        if (
-            !this.options.document ||
-            this.isInForeignContext() ||
-            Array_includes(this.stack, "template")
-        ) {
-            return false;
-        }
-        if (this.inFrameset) {
-            return name !== "frameset" && name !== "frame" && name !== "noframes" && name !== "html";
-        }
-        if (name === "frameset") {
-            for (let i = 0; i < this.stack.length; i++) {
-                const open = this.stack[i];
-                if (open !== "html" && open !== "head" && open !== "body") return true;
-            }
-            if (!this.framesetOk) return true;
-            // it takes the place of the body, or comes after the head
-            while (this.stack.length > 0 && this.stack[0] !== "html") {
-                this.popElement(true);
-            }
-            this.inFrameset = true;
-            return false;
-        }
-        if (framesetNotOkElements.has(name)) this.framesetOk = false;
-        return false;
+        this.cbs.onclosetagend?.();
     }
 
     /** @internal */
@@ -613,12 +522,8 @@ export class Parser implements Callbacks {
             return;
         }
 
-        if (this.htmlMode && this.framesetIgnores(name)) {
-            this.tagname = "";
-            return;
-        }
-
         // Scramjet: these start tags leave foreign content
+        let brokeOut = false;
         if (
             this.htmlMode &&
             this.isInForeignContext() &&
@@ -627,6 +532,8 @@ export class Parser implements Callbacks {
             while (this.stack.length > 0 && this.isInForeignContext()) {
                 this.popElement(true);
             }
+            // a fragment parsed inside SVG or MathML has nothing left to pop
+            brokeOut = this.isInForeignContext();
         }
 
         const impliesClose = this.htmlMode && openImpliesClose.get(name);
@@ -636,49 +543,62 @@ export class Parser implements Callbacks {
                 this.popElement(true);
             }
         }
-        this.openTagForeign = this.isInForeignContext();
-        if (!this.isVoidElement(name)) {
-            /*
-             * Scramjet: what namespace the element is in follows the one it
-             * is opened in: `svg` and `math` start SVG and MathML only from
-             * HTML (or `svg` from an `annotation-xml`), and an element is an
-             * HTML integration point only in its own namespace. Every one of
-             * these names pushes a context, so popping stays in step.
-             */
-            const current = this.foreignContext[0];
-            const parent = this.stack.length > 0 ? this.stack[0] : "";
-            Array_unshift(this.stack, name);
 
-            if (this.htmlMode) {
-                if (name === "svg") {
-                    Array_unshift(
-                        this.foreignContext,
-                        current === ForeignContext.None ||
-                            (current === ForeignContext.MathML &&
-                                parent === "annotation-xml")
-                            ? ForeignContext.Svg
-                            : current,
-                    );
-                } else if (name === "math") {
-                    Array_unshift(
-                        this.foreignContext,
-                        current === ForeignContext.None
-                            ? ForeignContext.MathML
-                            : current,
-                    );
-                } else if (htmlIntegrationElements.has(name)) {
-                    // `annotation-xml` is decided at the end of its start tag
-                    Array_unshift(
-                        this.foreignContext,
-                        (current === ForeignContext.Svg &&
-                            svgIntegrationElements.has(name)) ||
-                            (current === ForeignContext.MathML &&
-                                mathIntegrationElements.has(name))
-                            ? ForeignContext.None
-                            : current,
-                    );
-                }
+        /*
+         * Scramjet: the namespace the element is in, and the one its
+         * children are parsed in. HTML rules (outside foreign content, or at
+         * an integration point) make `svg` SVG, `math` MathML and anything
+         * else HTML. In foreign content an element is in its parent's
+         * namespace. An element is an integration point only in its own
+         * namespace; `annotation-xml` is decided at the end of its start tag,
+         * by its encoding.
+         */
+        const current = this.foreignContext[0];
+        let ns: ForeignContext;
+        if (!this.htmlMode) {
+            ns = ForeignContext.None;
+        } else if (current === ForeignContext.None || brokeOut) {
+            ns =
+                name === "svg"
+                    ? ForeignContext.Svg
+                    : name === "math"
+                      ? ForeignContext.MathML
+                      : ForeignContext.None;
+        } else if (
+            name === "svg" &&
+            current === ForeignContext.MathML &&
+            this.stack.length > 0 &&
+            this.stack[0] === "annotation-xml"
+        ) {
+            ns = ForeignContext.Svg;
+        } else {
+            ns = current;
+        }
+        this.openTagForeign = ns !== ForeignContext.None;
+        this.elementNamespace =
+            ns === ForeignContext.Svg
+                ? "svg"
+                : ns === ForeignContext.MathML
+                  ? "math"
+                  : "html";
+
+        if (!this.isVoidElement(name)) {
+            let inner = ns;
+            if (ns === ForeignContext.Svg && svgIntegrationElements.has(name)) {
+                inner = ForeignContext.None;
+            } else if (
+                ns === ForeignContext.MathML &&
+                mathIntegrationElements.has(name)
+            ) {
+                inner = ForeignContext.None;
             }
+            const pushes =
+                inner !== current ||
+                (ns === ForeignContext.MathML && name === "annotation-xml");
+            Array_unshift(this.stack, name);
+            Array_unshift(this.stackNs, ns);
+            Array_unshift(this.stackPushes, pushes);
+            if (pushes) Array_unshift(this.foreignContext, inner);
         }
         this.cbs.onopentagname?.(name);
         if (this.cbs.onopentag) this.attribs = Object_create(null);
@@ -694,7 +614,8 @@ export class Parser implements Callbacks {
         if (
             this.tagname === "annotation-xml" &&
             this.stack[0] === "annotation-xml" &&
-            this.foreignContext[0] === ForeignContext.MathML &&
+            this.stackNs[0] === ForeignContext.MathML &&
+            this.stackPushes[0] &&
             this.annotationEncoding !== null
         ) {
             const encoding = asciiLower(this.annotationEncoding);
@@ -778,13 +699,14 @@ export class Parser implements Callbacks {
      */
     onselfclosingtag(endIndex: number): void {
         this.endIndex = endIndex;
-        this.selfClosing = true;
         /*
-         * Scramjet: whether the tag is in foreign content is decided before
-         * it is opened: `<svg><title/>` closes the title, though opening it
-         * entered HTML.
+         * Scramjet: the slash counts for an element in SVG or MathML, which
+         * is decided by the element, not by what its children are parsed as:
+         * `<svg><title/>` and `<svg/>` close. On an HTML element it is
+         * ignored, and `selfClosing` says only what was honoured.
          */
         if (this.recognizeSelfClosing || this.openTagForeign) {
+            this.selfClosing = true;
             this.closeCurrentTag(false);
 
             // Set `startIndex` for next node
@@ -803,11 +725,8 @@ export class Parser implements Callbacks {
     private popElement(implied: boolean): void {
         // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
         const element = Array_shift(this.stack)!;
-        if (
-            this.htmlMode &&
-            (foreignContextElements.has(element) ||
-                htmlIntegrationElements.has(element))
-        ) {
+        Array_shift(this.stackNs);
+        if (Array_shift(this.stackPushes)) {
             Array_shift(this.foreignContext);
         }
         this.cbs.onclosetag?.(element, implied);
@@ -1006,8 +925,8 @@ export class Parser implements Callbacks {
         this.attribvalue = "";
         this.attribs = null;
         this.stack.length = 0;
-        this.framesetOk = true;
-        this.inFrameset = false;
+        this.stackNs.length = 0;
+        this.stackPushes.length = 0;
         this.selfClosing = false;
         this.startIndex = 0;
         this.endIndex = 0;
