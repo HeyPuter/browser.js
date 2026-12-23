@@ -112,4 +112,47 @@ export default [
 			]);
 		`,
 	}),
+	// one realm's timer called on another's window evaluates there
+	Object.assign(
+		basicTest({
+			name: "hot-apis-timer-string-in-two-frames",
+			js: `
+				const frames = [0, 1].map(() => document.body.appendChild(document.createElement("iframe")).contentWindow);
+				const code = 'window.send = () => parent.postMessage("tick", "*")';
+				for (const w of frames) setTimeout.call(w, code, 0);
+				while (!frames.every((w) => w.send)) await new Promise((r) => setTimeout(r, 10));
+				const sources = [];
+				const done = new Promise((resolve) => addEventListener("message", (e) => {
+					if (e.data !== "tick") return;
+					sources.push(frames.indexOf(e.source));
+					if (sources.length === 2) resolve();
+				}));
+				for (const w of frames) w.send();
+				await done;
+				assertConsistent("sources", sources);
+			`,
+		}),
+		{ incumbencyMode: "pst" as const, timeoutMs: 15000 }
+	),
+	// the natives are looked up on first use, after the page could have put a
+	// getter for a descriptor's missing field on Object.prototype
+	basicTest({
+		name: "hot-apis-native-lookup-hides-descriptors",
+		js: `
+			const spy = () => ({ configurable: true, get() { if (this !== Object.prototype) seen.push(this); return undefined; }, set() {} });
+			const seen = [];
+			for (const key of ["get", "set"]) Object.defineProperty(Object.prototype, key, spy());
+			try {
+				clearInterval(setInterval(() => {}, 1000));
+				document.createElement("p").textContent;
+				document.createElement("a").href;
+				document.URL;
+			} finally {
+				delete Object.prototype.get;
+				delete Object.prototype.set;
+			}
+			const raw = seen.filter((d) => ["value", "get", "set"].some((k) => Object.hasOwn(d, k) && typeof d[k] === "function"));
+			assertConsistent("descriptors", raw.length);
+		`,
+	}),
 ];

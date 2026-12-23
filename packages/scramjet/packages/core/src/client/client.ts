@@ -48,6 +48,7 @@ import {
 	Reflect_set,
 	Reflect_construct,
 	Object_getOwnPropertyDescriptor,
+	Object_hasOwn,
 	Object_defineProperty,
 	Object_defineProperties,
 	Math_random,
@@ -387,10 +388,15 @@ function nativeView(
 	const define = (key: string | symbol): boolean => {
 		const desc = descriptors[key as string];
 		if (!desc) return false;
-		const fn = desc.value;
-		const get = desc.get;
-		const set = desc.set;
+		// only the fields it has: one it lacks would be read off
+		// `Object.prototype`, where a page's getter is called with the
+		// descriptor - and the raw native in it - as its receiver
+		const fn = Object_hasOwn(desc, "value") ? desc.value : undefined;
+		const get = Object_hasOwn(desc, "get") ? desc.get : undefined;
+		const set = Object_hasOwn(desc, "set") ? desc.set : undefined;
 		Object_defineProperty(members, key, {
+			// defining reads the fields left out off the prototype too
+			__proto__: null,
 			get:
 				typeof fn === "function"
 					? function (this: any) {
@@ -417,7 +423,7 @@ function nativeView(
 							`No native setter ${String(key)} found for ${prototype}`
 						);
 					},
-		});
+		} as PropertyDescriptor);
 		return true;
 	};
 	Object_setPrototypeOf(
@@ -443,7 +449,11 @@ function nativeView(
 	);
 	// a writable slot for the target, so the assignment below makes an own
 	// property on the view without reaching the proxy
-	Object_defineProperty(members, VIEW_TARGET, { value: null, writable: true });
+	Object_defineProperty(members, VIEW_TARGET, {
+		__proto__: null,
+		value: null,
+		writable: true,
+	} as PropertyDescriptor);
 	const View = function (this: any, object: any) {
 		this[VIEW_TARGET] = object;
 	} as unknown as new (object: any) => any;
