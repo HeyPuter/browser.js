@@ -34,7 +34,7 @@ describe("render DOM parsed with htmlparser2", () => {
 		it("should escape entities to utf8 if requested", () => {
 			const markup = '<a href="a < b &quot; & c">& " &lt; &gt;</a>';
 			expect(html(markup)).toStrictEqual(
-				'<a href="a < b &quot; &amp; c">&amp; " &lt; &gt;</a>'
+				'<a href="a &lt; b &quot; &amp; c">&amp; " &lt; &gt;</a>'
 			);
 		});
 

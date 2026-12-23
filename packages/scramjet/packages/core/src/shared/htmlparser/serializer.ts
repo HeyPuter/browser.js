@@ -130,10 +130,12 @@ function getEscaper(
  * @param data String to escape.
  */
 export const escapeAttribute: (data: string) => string = getEscaper(
-	/["&\u00A0]/g,
+	/["&<>\u00A0]/g,
 	new SafeMap([
 		[34, "&quot;"],
 		[38, "&amp;"],
+		[60, "&lt;"],
+		[62, "&gt;"],
 		[160, "&nbsp;"],
 	])
 );

@@ -418,10 +418,10 @@ export default [
 		name: "svg-innerhtml-readback",
 		chunks: [`<!doctype html><body><svg id="s"></svg><div id="h"></div>`],
 		extra: `
-			const markup = '<image href="@rb.png"/><path data-x="\\u00e9"/><text>\\u00e9 &amp; &lt;</text>';
+			const markup = '<image href="@rb.png"/><path data-x="\\u00e9 &lt;b&gt;"/><text>\\u00e9 &amp; &lt;</text>';
 			const s = d.getElementById("s"), h = d.getElementById("h");
 			s.innerHTML = markup;
-			h.innerHTML = "<svg>" + markup + "</svg>";
+			h.innerHTML = "<svg>" + markup + '</svg><img src="@rh.png" title="&lt;i&gt;">';
 			return [s.innerHTML, h.innerHTML]`,
 	}),
 ];
