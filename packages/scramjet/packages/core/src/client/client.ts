@@ -29,6 +29,7 @@ import {
 import { iswindow } from "./entry";
 import { SingletonBox } from "./singletonbox";
 import { AttributeLayer } from "./attributes";
+import { rewriteJs } from "@rewriters/js";
 import { TextLayer } from "./text";
 import { ScramjetConfig } from "@/types";
 import { Tap } from "@/Tap";
@@ -357,7 +358,15 @@ function findBox(global: Window, seen: Window[]): SingletonBox | null {
  */
 export const GlobalScope = class {} as unknown as typeof Window;
 
+/** the longest URL {@link ScramjetClient.unrewriteUrl} remembers */
+const UNREWRITTEN_URL_MAX = 2048;
+/** how much, in characters, one remembered evaluated string may take up */
+const EVALUATED_ENTRY_MAX = 256 * 1024;
+/** and all of a client's, before it starts over */
+const EVALUATED_TOTAL_MAX = 2 * 1024 * 1024;
+
 /** what a `client.native` view wraps */
+// eslint-disable-next-line scramjet-core/no-globals -- evaluated at load
 const VIEW_TARGET = Symbol("native view target");
 
 /**
@@ -859,22 +868,8 @@ export class ScramjetClient {
 		);
 	}
 
-	/** rewrites of the scripts this realm evaluated, by everything they depend on */
-	rewriteCache = new _Map<string, string>();
-	rewriteCacheSize = 0;
-
-	/** the last document URL {@link url} un-rewrote, and what it came to */
-	private urlCache: [string, string] | null = null;
-
 	get url(): _URL {
-		// read on every location access, storage call and URL rewrite, and the
-		// answer only changes when the document's URL does
-		const raw = this.global.location.href;
-		let cached = this.urlCache;
-		if (!cached || cached[0] !== raw)
-			cached = this.urlCache = [raw, this.unrewriteUrl(raw)];
-
-		return new _URL(cached[1]);
+		return new _URL(this.unrewriteUrl(this.global.location.href));
 	}
 
 	set url(url: _URL | string) {
@@ -2077,11 +2072,60 @@ return { apply, construct };
 		return rewriteUrl(url, this.context, this.meta, options);
 	}
 
+	/** what {@link rewriteEvaluated} has rewritten, by all it depends on */
+	private evaluated = new _Map<string, string>();
+	private evaluatedSize = 0;
+
+	/**
+	 * The rewrite of a string this realm is about to evaluate itself: `eval`,
+	 * `Function`, a timer's string. Pages evaluate the same few over and over.
+	 *
+	 * Only for those. A rewritten script carries the ID it registers its realm
+	 * under, so one that may run in another realm - a script element's text,
+	 * an event handler attribute - needs a rewrite of its own.
+	 */
+	rewriteEvaluated(js: string, source: string): string {
+		const { meta } = this;
+		const key =
+			source +
+			"\0" +
+			meta.base.href +
+			"\0" +
+			(meta.initiatorOrigin ?? meta.origin.origin) +
+			"\0" +
+			js;
+		let rewritten = this.evaluated.get(key);
+		if (rewritten === undefined) {
+			rewritten = rewriteJs(
+				js,
+				source,
+				this.context,
+				meta,
+				false,
+				this
+			) as string;
+			const size = key.length + rewritten.length;
+			if (size <= EVALUATED_ENTRY_MAX) {
+				if (this.evaluatedSize + size > EVALUATED_TOTAL_MAX) {
+					this.evaluated.clear();
+					this.evaluatedSize = 0;
+				}
+				this.evaluatedSize += size;
+				this.evaluated.set(key, rewritten);
+			}
+		}
+
+		return rewritten;
+	}
+
 	/** recent {@link unrewriteUrl} answers: a pure function of the URL */
 	private unrewritten = new _Map<string, string>();
 
 	unrewriteUrl(url: string | URL): string {
 		url = String(url);
+		// not worth holding on to: a data URL can be megabytes
+		if (url.length > UNREWRITTEN_URL_MAX)
+			return unrewriteUrl(url, this.context);
 		let site = this.unrewritten.get(url);
 		if (site === undefined) {
 			site = unrewriteUrl(url, this.context);

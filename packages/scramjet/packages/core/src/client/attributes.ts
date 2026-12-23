@@ -38,7 +38,6 @@ import {
 import { rewriteJs } from "@rewriters/js";
 import {
 	_Map,
-	_WeakMap,
 	Array_indexOf,
 	Reflect_apply,
 	String,
@@ -238,19 +237,6 @@ export class AttributeLayer {
 		remove(element: Element, name: string): void;
 		has(element: Element, name: string): boolean;
 	};
-
-	/**
-	 * The page's own `Attr` for a stripped attribute it inserted as a node.
-	 *
-	 * A rule that strips an attribute leaves only its mirror in the document,
-	 * so the node the page handed to `setAttributeNode` can never really be
-	 * attached - and the page expects `ownerElement` and `getAttributeNode` to
-	 * go on answering with it. It is recorded here instead, and every member
-	 * that would answer with the mirror's node answers with it. Keyed by
-	 * element, then by name; the reverse map is for `ownerElement`.
-	 */
-	private readonly standIns = new _WeakMap<Element, _Map<string, Attr>>();
-	private readonly standInOwners = new _WeakMap<Attr, Element>();
 
 	constructor(private readonly client: ScramjetClient) {
 		this.raw = {
@@ -508,7 +494,7 @@ export class AttributeLayer {
 
 	/** The page's `Attr` standing in for the stripped attribute `name`, or null. */
 	standIn(element: Element, name: string): Attr | null {
-		const map = this.standIns.get(element);
+		const map = this.client.box.attributeStandIns.get(element);
 		const attr = map?.get(name);
 		if (!map || !attr) return null;
 
@@ -519,7 +505,7 @@ export class AttributeLayer {
 			!this.raw.has(element, mirrorAttributeName(name))
 		) {
 			map.delete(name);
-			this.standInOwners.delete(attr);
+			this.client.box.attributeStandInOwners.delete(attr);
 
 			return null;
 		}
@@ -534,8 +520,8 @@ export class AttributeLayer {
 		attr: Attr,
 		value: string | null
 	) {
-		this.standIns.get(element)?.delete(name);
-		this.standInOwners.delete(attr);
+		this.client.box.attributeStandIns.get(element)?.delete(name);
+		this.client.box.attributeStandInOwners.delete(attr);
 		if (value !== null) this.setAttrValue(attr, value);
 	}
 
@@ -776,7 +762,7 @@ export class AttributeLayer {
 		const owner = this.nativeOwner(attr);
 		if (owner) return owner;
 
-		const element = this.standInOwners.get(attr);
+		const element = this.client.box.attributeStandInOwners.get(attr);
 
 		return element && this.standIn(element, this.attrName(attr)) === attr
 			? element
@@ -902,14 +888,14 @@ export class AttributeLayer {
 
 		this.raw.set(element, mirrorAttributeName(name), value);
 
-		let map = this.standIns.get(element);
+		let map = this.client.box.attributeStandIns.get(element);
 		if (!map) {
 			map = new _Map<string, Attr>();
-			this.standIns.set(element, map);
+			this.client.box.attributeStandIns.set(element, map);
 		}
 		if (previous) this.release(element, name, previous, old);
 		map.set(name, attr);
-		this.standInOwners.set(attr, element);
+		this.client.box.attributeStandInOwners.set(attr, element);
 
 		this.changed(element, name, value);
 		this.reactStripped(element, name, old, value);

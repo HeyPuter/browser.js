@@ -24,7 +24,7 @@
 
 import { ScramjetClient } from "@client/index";
 import { Arguments, Returns, Type, idlUSVString } from "@client/webidl";
-import { frozenBaseUrl, unrewriteUrl } from "@rewriters/url";
+import { frozenBaseUrl } from "@rewriters/url";
 import { XLINK_NAMESPACE } from "@client/attributes";
 import { nodeClient, trustedString } from "@client/trustedtypes";
 import {

@@ -1,6 +1,5 @@
-import { rewriteJs } from "@rewriters/js";
 import { GlobalScope, ScramjetClient } from "@client/index";
-import { String, TextDecoder_decode, Reflect_apply } from "@/shared/snapshot";
+import { String, Reflect_apply } from "@/shared/snapshot";
 import { Arguments, Returns } from "@client/webidl";
 
 export default function (client: ScramjetClient, _self: Self) {
@@ -23,18 +22,7 @@ export default function (client: ScramjetClient, _self: Self) {
 	const rewriteHandler = (handler: TimerHandler): TimerHandler => {
 		if (typeof handler === "function") return handler;
 
-		const rewritten = rewriteJs(
-			String(handler),
-			"(setTimeout string eval)",
-			client.context,
-			client.meta,
-			false,
-			client
-		);
-
-		return typeof rewritten === "string"
-			? rewritten
-			: TextDecoder_decode(rewritten);
+		return client.rewriteEvaluated(String(handler), "(setTimeout string eval)");
 	};
 
 	// https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers
