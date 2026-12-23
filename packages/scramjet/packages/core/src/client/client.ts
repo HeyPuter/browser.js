@@ -2115,7 +2115,9 @@ return { apply, construct };
 				this
 			) as string;
 			const size = key.length + rewritten.length;
-			if (size <= EVALUATED_ENTRY_MAX) {
+			// a failed rewrite can come back as the source itself, and may not
+			// fail the next time
+			if (rewritten !== js && size <= EVALUATED_ENTRY_MAX) {
 				if (this.evaluatedSize + size > EVALUATED_TOTAL_MAX) {
 					this.evaluated.clear();
 					this.evaluatedSize = 0;
