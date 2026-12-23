@@ -462,6 +462,8 @@ export class HttpCachePlugin extends Plugin {
 						buildStorableResponse(body, status, statusText, rawHeaders)
 					);
 				} catch (err) {
+					// if nothing read it, the page's copy could not be cancelled
+					body?.cancel(err).catch(() => {});
 					// Cache.put can fail on opaque or oddly-headered responses;
 					// don't let a cache write failure break the actual fetch.
 					if (!cancelled?.aborted) {
