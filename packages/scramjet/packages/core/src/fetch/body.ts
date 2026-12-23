@@ -23,6 +23,7 @@ import {
 	replaceAsciiAll,
 	rewriteScriptForReuse,
 } from "@/shared/rewriters/js";
+import { rewriterWasm } from "@/shared/rewriters/wasm";
 import { sniffEncoding } from "@/shared/sniffEncoding";
 import { documentReferrer } from "./headers";
 import {
@@ -87,8 +88,19 @@ export async function rewriteBody(
 				}
 
 				const source = new _Uint8Array(await response.arrayBuffer());
+				// a blob URL names one page's object, so its script can't come back
+				// in a later session, and `no-store` asks not to be kept for one
+				const persist =
+					!response.url.startsWith("blob:") &&
+					!/\bno-store\b/i.test(response.headers.get("cache-control") ?? "");
 				let rewritten =
-					(await reusedRewrite(handler, source, response.url, parsed)) ??
+					(await reusedRewrite(
+						handler,
+						source,
+						response.url,
+						parsed,
+						persist
+					)) ??
 					rewriteJs(
 						source,
 						response.url,
@@ -230,29 +242,58 @@ declare const BUILDDATE: string;
 /**
  * Where rewrites outlive the page: Cache Storage, under a name that changes
  * with every build, so a new rewriter never answers with an old one's output.
+ * The wasm is a file of its own and can change without the rest, so its digest
+ * is part of the name.
  */
 const REWRITES_CACHE = "$scramjet$rewrites:";
-const REWRITES_CACHE_NAME = REWRITES_CACHE + COMMITHASH + ":" + BUILDDATE;
 /** entries kept in it; past this the oldest go */
 const REWRITES_CACHE_ENTRIES = 4000;
+/** how many are added between checks of that */
+const REWRITES_TRIM_EVERY = 500;
 
 async function openRewritesCache(): Promise<Cache | null> {
-	if (typeof caches === "undefined") return null;
+	const wasm = rewriterWasm();
+	if (typeof caches === "undefined" || !wasm) return null;
 	try {
+		const current =
+			REWRITES_CACHE + [COMMITHASH, BUILDDATE, await sha256(wasm)].join(":");
 		// another build's entries are no use to this one
 		for (const name of await caches.keys())
-			if (name.startsWith(REWRITES_CACHE) && name !== REWRITES_CACHE_NAME)
-				caches.delete(name);
-		const cache = await caches.open(REWRITES_CACHE_NAME);
-		// keys come back oldest first; past the limit, the oldest quarter goes
-		cache.keys().then((keys) => {
-			if (keys.length <= REWRITES_CACHE_ENTRIES) return;
-			const drop = keys.length - (REWRITES_CACHE_ENTRIES * 3) / 4;
-			for (let i = 0; i < drop; i++) cache.delete(keys[i]);
-		});
+			if (name.startsWith(REWRITES_CACHE) && name !== current)
+				await caches.delete(name);
+		const cache = await caches.open(current);
+		void trimRewritesCache(cache);
 		return cache;
 	} catch {
 		return null;
+	}
+}
+
+/**
+ * Forget every script rewrite: the stored ones, and those `handlers` hold. For
+ * an embedder clearing browsing data, which these are.
+ */
+export async function clearScriptRewrites(
+	handlers: ScramjetFetchHandler[] = []
+): Promise<void> {
+	for (const handler of handlers) {
+		handler.scriptRewrites.clear();
+		handler.scriptRewritesSize = 0;
+		handler.rewritesCache = undefined;
+	}
+	for (const name of await caches.keys())
+		if (name.startsWith(REWRITES_CACHE)) await caches.delete(name);
+}
+
+/** Past the limit, the oldest quarter goes: keys come back oldest first. */
+async function trimRewritesCache(cache: Cache) {
+	try {
+		const keys = await cache.keys();
+		if (keys.length <= REWRITES_CACHE_ENTRIES) return;
+		const drop = keys.length - (REWRITES_CACHE_ENTRIES * 3) / 4;
+		await Promise.all(keys.slice(0, drop).map((key) => cache.delete(key)));
+	} catch {
+		// the next check gets them
 	}
 }
 
@@ -263,6 +304,13 @@ const hex = (bytes: Uint8Array) => {
 	return out;
 };
 
+const sha256 = async (bytes: Uint8Array) =>
+	hex(
+		new _Uint8Array(
+			await crypto.subtle.digest("SHA-256", bytes as BufferSource)
+		)
+	);
+
 /**
  * A script's rewrite, from an earlier one of the same bytes when there is one:
  * this handler's, or one kept in Cache Storage from another session. Each
@@ -272,25 +320,22 @@ const hex = (bytes: Uint8Array) => {
  *
  * Undefined when there is no digest to key on (no `crypto.subtle` outside a
  * secure context) or the script does not rewrite cleanly, which then goes
- * the ordinary way.
+ * the ordinary way. Without `persist`, only this handler keeps it.
  */
 async function reusedRewrite(
 	handler: ScramjetFetchHandler,
 	source: Uint8Array,
 	url: string,
-	parsed: ScramjetFetchParsed
+	parsed: ScramjetFetchParsed,
+	persist: boolean
 ): Promise<Uint8Array | undefined> {
-	const subtle = globalThis.crypto?.subtle;
-	if (!subtle) return undefined;
+	if (!globalThis.crypto?.subtle) return undefined;
 
-	const digest = new _Uint8Array(
-		await subtle.digest("SHA-256", source as BufferSource)
-	);
 	// everything the output depends on but the frame's prefix, which is
 	// swapped in on the way out
 	const key =
 		(parsed.isModule ? "m" : "s") +
-		hex(digest) +
+		(await sha256(source)) +
 		"\0" +
 		url +
 		"\0" +
@@ -298,7 +343,7 @@ async function reusedRewrite(
 		"\0" +
 		(parsed.meta.initiatorOrigin ?? parsed.meta.origin.origin) +
 		"\0" +
-		handler.rewriteFingerprint();
+		handler.rewriteFingerprint(url);
 	const prefix = handler.context.prefix.pathname;
 
 	const entry = handler.scriptRewrites.get(key);
@@ -317,17 +362,13 @@ async function reusedRewrite(
 		handler.scriptRewrites.set(key, { js, idAt });
 	};
 
-	handler.rewritesCache ??= openRewritesCache();
-	const cache = await handler.rewritesCache;
+	const cache = persist
+		? await (handler.rewritesCache ??= openRewritesCache())
+		: null;
 	const storedAt =
 		cache &&
 		new URL(
-			"/$scramjet$rewrites/" +
-				hex(
-					new _Uint8Array(
-						await subtle.digest("SHA-256", TextEncoder_encode(key))
-					)
-				),
+			"/$scramjet$rewrites/" + (await sha256(TextEncoder_encode(key))),
 			location.href
 		).href;
 
@@ -372,6 +413,8 @@ async function reusedRewrite(
 				})
 			)
 			.catch(() => {});
+		if (++handler.rewritesStored % REWRITES_TRIM_EVERY === 0)
+			void trimRewritesCache(cache);
 	}
 
 	// the first copy is the one just made, and its ID is already its own

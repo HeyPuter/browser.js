@@ -33,7 +33,8 @@ import {
 	SOURCE_LOCATION,
 	PRODUCT_FULLNAME,
 } from "../consts";
-import { httpCache } from "../proxy/Controller";
+import { clearScriptRewrites } from "@mercuryworkshop/scramjet/bundled-wasm";
+import { controllers, httpCache } from "../proxy/Controller";
 import { browserIcon } from "../assets/icon";
 
 function ThemePreview(this: FC<{ theme: (typeof THEMES)[number] }>) {
@@ -1387,6 +1388,9 @@ export function SettingsPage(
 														profileService.clearHistory();
 														profileService.cookieJar.clear();
 														httpCache.bust();
+														clearScriptRewrites(
+															controllers.map((c) => c.fetchHandler)
+														);
 														faviconService.clearCache();
 														// window.location.reload();
 													}

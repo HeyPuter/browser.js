@@ -10,7 +10,9 @@ import { ScramjetHeaders } from "@/shared/headers";
 import { HtmlRewriterHooks, ScramjetContext } from "@/shared";
 import { Tap, TapInstance } from "@/Tap";
 import { doHandleFetch } from "./fetch";
-import { _URL } from "@/shared/snapshot";
+import { _URL, JSON_stringify } from "@/shared/snapshot";
+
+export { clearScriptRewrites } from "./body";
 
 export interface ScramjetFetchRequest {
 	rawUrl: URL;
@@ -134,16 +136,22 @@ export class ScramjetFetchHandler extends EventTarget {
 	public scriptRewritesSize = 0;
 	/** where rewrites outlive the page, once opened (`body.ts`) */
 	public rewritesCache: Promise<Cache | null> | undefined;
-	private fingerprint: string | undefined;
+	/** how many this handler has put there */
+	public rewritesStored = 0;
 
-	/** the configuration a script's rewrite depends on, as a key */
-	rewriteFingerprint(): string {
-		this.fingerprint ??= JSON.stringify([
-			this.context.config.flags,
-			this.context.config.globals,
+	/**
+	 * What a script's rewrite takes from the context, as a key. Made anew each
+	 * time: the embedder can change its config under a live frame. The codec
+	 * is a function, so it is told apart by what it makes of `url`.
+	 */
+	rewriteFingerprint(url: string): string {
+		const { config, interface: iface } = this.context;
+
+		return JSON_stringify([
+			config.flags,
+			config.globals,
+			iface.codecEncode(url),
 		]);
-
-		return this.fingerprint;
 	}
 
 	public fetchDataUrl: (dataUrl: string) => Promise<Response>;
