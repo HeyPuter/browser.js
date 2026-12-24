@@ -162,26 +162,35 @@ export function createLocationProxy(client: ScramjetClient, self: GlobalThis) {
 	// https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-location-ancestororigins
 	//
 	// The native list names the frames scramjet runs in, so it cannot be handed
-	// over. A Location's list is fixed when the Location is created and is the
-	// same object on every read; it is built on the first read here, which no
-	// page can tell apart, because every ancestor outlives this document.
+	// over. It is the same object on every read for as long as the frame is in
+	// its tree, and Chrome answers with a new, empty one once it is not - so
+	// the list here lasts as long as the native one it stands for.
 	// Only where the browser has the member at all, as it would be natively.
 	const ancestorOrigins = iswindow
 		? Object_getOwnPropertyDescriptor(self.location, "ancestorOrigins")
 		: undefined;
 	if (ancestorOrigins?.get) {
 		const nativeGet = ancestorOrigins.get;
+		let native: DOMStringList | undefined;
 		let list: DOMStringList | undefined;
 		Object_defineProperty(fakeLocation, "ancestorOrigins", {
 			configurable: false,
 			enumerable: true,
 			get: new Proxy(nativeGet, {
 				apply() {
-					list ??= wrapStringList(
-						client,
-						Reflect_apply(nativeGet, self.location, []),
-						collectAncestorOrigins(client)
+					const current: DOMStringList = Reflect_apply(
+						nativeGet,
+						self.location,
+						[]
 					);
+					if (current !== native) {
+						native = current;
+						list = wrapStringList(
+							client,
+							current,
+							collectAncestorOrigins(client)
+						);
+					}
 
 					return list;
 				},

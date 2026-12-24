@@ -1,4 +1,4 @@
-import { multiFrameTest, serverTest } from "../testcommon.ts";
+import { basicTest, multiFrameTest, serverTest } from "../testcommon.ts";
 
 // `location.ancestorOrigins`: the serialized origin of every document a frame
 // is nested in, parent first, as a DOMStringList fixed when the Location is
@@ -188,5 +188,27 @@ export default [
 				}
 			});
 		},
+	}),
+	basicTest({
+		// the list follows the frame tree, not what the page says about it
+		name: "ancestororigins-frame-tree",
+		js: `
+			const own = [...location.ancestorOrigins];
+			const add = () => document.body.appendChild(document.createElement("iframe"));
+
+			const replaced = add().contentWindow;
+			replaced.parent = replaced;
+			assertDeepEqual([...replaced.location.ancestorOrigins], [location.origin, ...own],
+				"replacing window.parent changes nothing");
+
+			const frame = add();
+			const childLocation = frame.contentWindow.location;
+			const before = childLocation.ancestorOrigins;
+			assertEqual(before.length, own.length + 1, "names this page while attached");
+			frame.remove();
+			assertEqual(childLocation.ancestorOrigins.length, 0, "empty once the frame is removed");
+			assertEqual(before.length, own.length + 1, "the list read before that is unchanged");
+			pass();
+		`,
 	}),
 ];
