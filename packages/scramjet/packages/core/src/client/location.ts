@@ -171,6 +171,9 @@ export function createLocationProxy(client: ScramjetClient, self: GlobalThis) {
 		: undefined;
 	if (ancestorOrigins?.get) {
 		const nativeGet = ancestorOrigins.get;
+		// this document's, where `self.location` is the next one's once the
+		// frame navigates
+		const nativeLocation = self.location;
 		let native: DOMStringList | undefined;
 		let list: DOMStringList | undefined;
 		Object_defineProperty(fakeLocation, "ancestorOrigins", {
@@ -180,7 +183,7 @@ export function createLocationProxy(client: ScramjetClient, self: GlobalThis) {
 				apply() {
 					const current: DOMStringList = Reflect_apply(
 						nativeGet,
-						self.location,
+						nativeLocation,
 						[]
 					);
 					if (current !== native) {
@@ -188,7 +191,7 @@ export function createLocationProxy(client: ScramjetClient, self: GlobalThis) {
 						list = wrapStringList(
 							client,
 							current,
-							collectAncestorOrigins(client)
+							0 in current ? collectAncestorOrigins(client) : []
 						);
 					}
 
