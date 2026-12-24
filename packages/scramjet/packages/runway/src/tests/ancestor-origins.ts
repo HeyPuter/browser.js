@@ -193,6 +193,8 @@ export default [
 		// the list follows the frame tree, not what the page says about it
 		name: "ancestororigins-frame-tree",
 		js: `
+			// this page, loaded in a frame of its own below
+			if (location.search === "?first" || location.search === "?second") return;
 			const own = [...location.ancestorOrigins];
 			const add = () => document.body.appendChild(document.createElement("iframe"));
 
@@ -208,6 +210,17 @@ export default [
 			frame.remove();
 			assertEqual(childLocation.ancestorOrigins.length, 0, "empty once the frame is removed");
 			assertEqual(before.length, own.length + 1, "the list read before that is unchanged");
+
+			const navigated = add();
+			const load = () => new Promise((r) => (navigated.onload = r));
+			navigated.src = "/?first";
+			await load();
+			const firstLocation = navigated.contentWindow.location;
+			assertEqual(firstLocation.ancestorOrigins.length, own.length + 1, "a loaded frame");
+			navigated.src = "/?second";
+			await load();
+			assertEqual(firstLocation.ancestorOrigins.length, 0,
+				"empty for a document the frame has navigated away from");
 			pass();
 		`,
 	}),
