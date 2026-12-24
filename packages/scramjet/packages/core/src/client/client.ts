@@ -1851,9 +1851,12 @@ return { apply, construct };
 					const invoke = () => {
 						// https://webidl.spec.whatwg.org/#dfn-create-operation-function
 						check?.(that);
-						// rejected: the native raises the error it would have
+						// rejected: the native raises the error it would have, on
+						// the object it would have been called on natively
 						if (validate && !validate(args)) {
-							return tramp.apply(target, that, args);
+							const receiver = this.box.receiverTargets.get(that) ?? that;
+
+							return tramp.apply(target, receiver, args);
 						}
 
 						return next(that, args);
@@ -2156,7 +2159,8 @@ return { apply, construct };
 	 */
 	parentFrame(): ScramjetClient | "top" | "unreachable" | "foreign" {
 		try {
-			const parent = this.global.parent.window;
+			// `window.parent` is replaceable, so the page's may be anything
+			const parent = new this.native.window(this.global).parent.window;
 			if (parent === this.global.window) return "top";
 
 			return parent[SCRAMJETCLIENT] ?? "foreign";
