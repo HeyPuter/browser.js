@@ -303,7 +303,6 @@ export async function controllerForURL(url: URL): Promise<Controller> {
 			frame.contentWindow!,
 			rootdomain
 		);
-		controllers.push(controller);
 	} else {
 		if (nonIsolatedController) {
 			return nonIsolatedController;
@@ -317,6 +316,7 @@ export async function controllerForURL(url: URL): Promise<Controller> {
 
 		nonIsolatedController = controller;
 	}
+	controllers.push(controller);
 
 	await controller.wait();
 	return controller;
