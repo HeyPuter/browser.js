@@ -2159,7 +2159,8 @@ return { apply, construct };
 	 */
 	parentFrame(): ScramjetClient | "top" | "unreachable" | "foreign" {
 		try {
-			const parent = this.global.parent.window;
+			// `window.parent` is replaceable, so the page's may be anything
+			const parent = new this.native.window(this.global).parent.window;
 			if (parent === this.global.window) return "top";
 
 			return parent[SCRAMJETCLIENT] ?? "foreign";
