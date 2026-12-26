@@ -884,8 +884,8 @@ export class ScramjetClient {
 	}
 
 	/** Install scramjet's own implementation of an interface's members. */
-	Intercept(handler: any, checkReceiver?: (receiver: any) => void): void {
-		this.patcher.intercept(handler, checkReceiver);
+	Intercept(handler: any): void {
+		this.patcher.intercept(handler);
 	}
 
 	rewriteUrl(url: string | URL, options?: RewriteUrlOptions): string {

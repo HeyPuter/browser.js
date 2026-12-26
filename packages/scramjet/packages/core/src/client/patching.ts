@@ -168,11 +168,11 @@ type SlotSite = {
 /**
  * `Intercept`'s implementation of one half of a member - the innermost layer.
  *
- * `enter` is the binding's own steps (the `this` substitution, the receiver
- * check, argument conversion, and a promise for an async operation), which
- * run once, on the way in, before any wrapper. `next` is the rest of the
- * chain: every wrapper, then `body`. A rejected argument list goes straight
- * to the native instead, so the native raises the error it would have.
+ * `enter` is the binding's own steps (the `this` substitution, argument
+ * conversion, and a promise for an async operation), which run once, on the
+ * way in, before any wrapper. `next` is the rest of the chain: every wrapper,
+ * then `body`. A rejected argument list goes straight to the native instead,
+ * so the native raises the error it would have.
  */
 type SlotBase = {
 	enter(that: any, args: any[], next: (that: any, args: any[]) => any): any;
@@ -357,9 +357,9 @@ export class Patcher {
 		/**
 		 * These are interpolated into `//` comments and a `//# sourceURL`, and
 		 * a line comment ends at any LineTerminator - LF and CR, but also
-		 * U+2028 and U+2029, which the previous newline strip missed and which
-		 * a page can put in `window.name`. Left in, they close the comment and
-		 * the rest of the value is evaluated as source in the page's realm.
+		 * U+2028 and U+2029 - and a page can put any of them in `window.name`.
+		 * Left in, they close the comment and the rest of the value is
+		 * evaluated as source in the page's realm.
 		 */
 		const line = (value: string) => {
 			const raw = String(value);
@@ -540,7 +540,7 @@ return { apply, construct };
 			// a trap over a data property, which it turns into an accessor. It
 			// has no native halves to stand behind, so these are plain
 			// functions, and a setter only if some trap declared one - a write
-			// nothing handles is dropped, as it always was
+			// nothing handles is dropped
 			slot.getter ??= this.dataHalf(slot, "get");
 			next.get = slot.getter;
 			if (trapsSet) slot.setter ??= this.dataHalf(slot, "set");
@@ -690,24 +690,17 @@ return { apply, construct };
 				return returnValue;
 			},
 		};
-		// Called bare, the way `constructLayer` and `Intercept` both do.
+		// Called bare, the way `constructLayer` and `Intercept` both do: nothing
+		// a handler throws is caught here. An interceptor throwing is not an
+		// interceptor broken - `client.errors` exists so members can throw the
+		// DOMException the spec asks for, and those are built in scramjet code,
+		// so nothing here could tell one from a bug.
 		//
-		// This used to run under a swapped-out `Error.prepareStackTrace` that
-		// tagged any error whose top frame was outside the proxy prefix as
-		// "from scramjet internals", logged it, and - with
-		// `allowFailedIntercepts`, which the controller turns on - threw it away
-		// and fell through to the native. That was written when an interceptor
-		// throwing meant an interceptor was broken. It no longer does:
-		// `client.errors` exists so members can throw the DOMException the spec
-		// asks for, and every one of those is built in scramjet code, so it
-		// looked exactly like a bug and got swallowed.
-		//
-		// Catching cost more than the diagnostic was worth even when it
-		// rethrew. `err.stack` was replaced with an object and then put back,
-		// which is observable; `Error.prepareStackTrace` is global and
-		// `shared/error.ts` wants it for `cleanErrors`; and a rethrow moves the
+		// Catching only to report and rethrow is no better: the rethrow moves the
 		// throw site into this file, which re-points the `filename` a page sees
-		// on the resulting error at scramjet.js.
+		// on the resulting error at scramjet.js. Nor may this swap
+		// `Error.prepareStackTrace` to look at the stack - it is global, and
+		// `shared/error.ts` wants it for `cleanErrors`.
 		slot.tramp.apply(handler.apply, handler, [ctx]);
 
 		if (earlyreturn) return returnValue;
@@ -896,10 +889,9 @@ return { apply, construct };
 		const slot = this.slotFor(target, prop, debugname ?? prop);
 		if (!slot) return;
 
-		// an accessor's halves are replaced, never invented: a trap that
-		// declares a setter for a readonly attribute used to get one installed,
-		// which is a shape no browser has. A data property has no halves to
-		// match, so a trap over one may declare whichever it needs
+		// an accessor's halves are replaced, never invented: a readonly
+		// attribute with a setter is a shape no browser has. A data property has
+		// no halves to match, so a trap over one may declare whichever it needs
 		const native = slot.native;
 		const isAccessor = !!(native.get || native.set);
 		const usable =
@@ -916,20 +908,11 @@ return { apply, construct };
 	}
 
 	/**
-	 * `checkReceiver` must synchronously invoke a side-effect-free native getter
-	 * or method on the receiver, throwing for an invalid receiver. Web IDL checks
-	 * the receiver before converting arguments, and conversion runs page code, so
-	 * an instance member with IDL arguments wants one. For example, Headers can
-	 * use the saved `has` method with a fixed valid name; Blob can use its saved
-	 * `size` getter. Merely constructing a `client.native` wrapper does not check
-	 * anything.
-	 *
-	 * Wanted, not required: omitting it leaves the ordering imprecise rather than
-	 * refusing the declaration, because a promise-only interface has no member
-	 * that can satisfy the contract and the interfaces that do are better off
-	 * installed. See #117.
+	 * Install scramjet's own implementation of an interface's members:
+	 * `handler` is a class extending the interface, and each member it declares
+	 * becomes the innermost layer of that member's slot.
 	 */
-	intercept(handler: any, checkReceiver?: (receiver: any) => void): void {
+	intercept(handler: any): void {
 		// the one implementation of a member is scramjet's, and every module
 		// has installed its own by now. Anything after is layering on top of
 		// it, which is what `Proxy` and `Trap` are for
@@ -952,15 +935,6 @@ return { apply, construct };
 			Object_getOwnPropertyDescriptors(handler.prototype);
 		const staticDescs: Record<string | symbol, PropertyDescriptor> =
 			Object_getOwnPropertyDescriptors(handler);
-		// A declaration that converts IDL arguments without a `checkReceiver`
-		// used to be refused here. Nothing has ever passed one, so the refusal
-		// threw for every such interface and `loadModules` swallowed it into a
-		// `dbg.error` - silently uninstalling cookie, CookieStore, history,
-		// performance and opfs, which is a far worse outcome than the argument
-		// conversion ordering it was guarding. See #117 for the real fix: a
-		// predicate that asks whether a conversion can run page code at all, an
-		// async brand check for the promise-only interfaces, and a build-time
-		// failure rather than a runtime one.
 
 		// create a fake parent prototype for the handler, so that `super.method()` calls resolve to the native store versions
 		Object_setPrototypeOf(
@@ -1003,8 +977,7 @@ return { apply, construct };
 			body: (...args: any[]) => any,
 			old: ((...args: any[]) => any) | undefined,
 			validate: IDLValidator | undefined,
-			tramp: Trampoline,
-			check: ((receiver: any) => void) | undefined
+			tramp: Trampoline
 		): SlotBase => {
 			// settled once, at install time, rather than on every call
 			const isAsync =
@@ -1030,9 +1003,7 @@ return { apply, construct };
 					// global. An interceptor body is strict-mode code, so without
 					// this it sees that undefined instead - and then either throws
 					// where a browser does not, or keys per-target state on a
-					// primitive, which is how `shared/event.ts` came to throw
-					// "Invalid value used as weak map key" out of every bare
-					// `addEventListener`.
+					// primitive, which a WeakMap refuses.
 					//
 					// For an interface the global does not implement, the body's
 					// own `super.x()` brand-checks it and raises exactly the
@@ -1042,7 +1013,10 @@ return { apply, construct };
 
 					const invoke = () => {
 						// https://webidl.spec.whatwg.org/#dfn-create-operation-function
-						check?.(that);
+						// checks the receiver here. That is left to the native, so a
+						// wrong one is refused only after `validate` has converted
+						// the arguments, which can run page code. See #117
+						//
 						// rejected: the native raises the error it would have
 						if (validate && !validate(args)) {
 							return tramp.apply(target, that, args);
@@ -1064,8 +1038,7 @@ return { apply, construct };
 		const writePrototypeField = (
 			key: string | symbol,
 			prototype: any,
-			handlerDescriptor: PropertyDescriptor,
-			instance: boolean
+			handlerDescriptor: PropertyDescriptor
 		) => {
 			const member = `${classname}.${String(key)}`;
 			const slot = this.slotFor(prototype, key, member);
@@ -1079,7 +1052,6 @@ return { apply, construct };
 			}
 
 			const old = slot.native;
-			const check = instance ? checkReceiver : undefined;
 			const base: NonNullable<Slot["base"]> = {};
 
 			if (old.get || old.set) {
@@ -1101,8 +1073,7 @@ return { apply, construct };
 						handlerDescriptor.get,
 						old.get,
 						undefined,
-						slot.tramp,
-						check
+						slot.tramp
 					);
 				}
 				if (handlerDescriptor.set) {
@@ -1110,8 +1081,7 @@ return { apply, construct };
 						handlerDescriptor.set,
 						old.set,
 						memberValidator(client.box, handlerDescriptor.set, true),
-						slot.tramp,
-						check
+						slot.tramp
 					);
 				}
 			} else if ("value" in handlerDescriptor) {
@@ -1119,8 +1089,7 @@ return { apply, construct };
 					handlerDescriptor.value,
 					old.value,
 					memberValidator(client.box, handlerDescriptor.value),
-					slot.tramp,
-					check
+					slot.tramp
 				);
 			} else {
 				return;
@@ -1151,7 +1120,7 @@ return { apply, construct };
 			const classDesc = prototypeDescs[prop];
 			if (isClassMetadata(prop, classDesc, false)) continue;
 			if (isConstructorMember(classDesc.value)) continue;
-			writePrototypeField(prop, baseclass.prototype, classDesc, true);
+			writePrototypeField(prop, baseclass.prototype, classDesc);
 		}
 		for (const prop of drain(Reflect_ownKeys(staticDescs))) {
 			const handlerDesc = staticDescs[prop];
@@ -1188,12 +1157,10 @@ return { apply, construct };
 						},
 						body: (args, newTarget) => {
 							// `new this(...)` in a `@Constructor` body has to reach the
-							// native with the *page's* newTarget. Handing the body the
-							// bare native constructor threw it away, so
-							// `class Sub extends Request {}` produced an instance
-							// carrying `Request.prototype` and `new Sub() instanceof
-							// Sub` was false - while the rejection path above, which
-							// does pass it on, got it right. A plain
+							// native with the *page's* newTarget. Were the body handed the
+							// bare native constructor, `class Sub extends Request {}`
+							// would produce an instance carrying `Request.prototype`, and
+							// `new Sub() instanceof Sub` would be false. A plain
 							// `new Request(...)` names the slot's object as its
 							// newTarget and wants the native constructor itself, which
 							// is both the common case and the one that allocates nothing
@@ -1265,7 +1232,7 @@ return { apply, construct };
 				}
 			} else {
 				// normal static method
-				writePrototypeField(prop, baseclass, handlerDesc, isglobal);
+				writePrototypeField(prop, baseclass, handlerDesc);
 			}
 		}
 	}
