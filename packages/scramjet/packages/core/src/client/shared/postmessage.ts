@@ -130,7 +130,7 @@ export default function (client: ScramjetClient, self: Self) {
 				// converting the options runs getters. A global member gets no
 				// `checkReceiver` from `Intercept`, so the brand check is a side
 				// effect free native getter on the page's own receiver. `super` is
-				// no use on a GlobalScope static - see `GlobalScope` in client.ts
+				// no use on a GlobalScope static - see `GlobalScope` in patching.ts
 				const native = new client.native.window(this);
 				void native.closed;
 
