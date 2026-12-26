@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
 
 env:
-  WASM_BINDGEN_VERSION: "0.2.105"
+  WASM_BINDGEN_VERSION: "0.2.131"
   NODE_VERSION: "24"
 
 concurrency:
@@ -45,7 +45,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Resolve package from tag
         id: resolve
@@ -97,13 +97,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
@@ -122,49 +122,49 @@ jobs:
         run: ./cv npm --yes
 
       - name: Upload Artifact (scramjet/core)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet
           path: packages/core/dist/*
 
       - name: Upload Artifact (scramjet/core) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-package
           path: packages/core/mercuryworkshop-scramjet-*.tgz
 
       - name: Upload Artifact (scramjet/controller)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-controller
           path: packages/controller/dist/*
 
       - name: Upload Artifact (scramjet/controller) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-controller-package
           path: packages/controller/mercuryworkshop-scramjet-controller-*.tgz
 
       - name: Upload Artifact (scramjet/utils)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-utils
           path: packages/utils/dist/*
 
       - name: Upload Artifact (scramjet/utils) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-utils-package
           path: packages/utils/mercuryworkshop-scramjet-utils-*.tgz
 
       - name: Upload Artifact (proxy-bootstrap) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: proxy-bootstrap-package
           path: packages/bootstrap/mercuryworkshop-proxy-bootstrap-*.tgz
 
       - name: Upload Artifact (create-proxy-app) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: create-proxy-app-package
           path: packages/create-proxy-app/create-proxy-app-*.tgz
@@ -176,13 +176,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
@@ -191,7 +191,7 @@ jobs:
         run: pnpm install
 
       - name: Get artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-package
           path: packages/core
@@ -210,15 +210,15 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
@@ -227,13 +227,13 @@ jobs:
         run: pnpm install
 
       - name: Get artifacts (scramjet/core)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet
           path: packages/core/dist
 
       - name: Get artifacts (scramjet/controller)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-controller
           path: packages/controller/dist
@@ -252,7 +252,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -285,14 +285,14 @@ jobs:
 
       - name: Get artifacts
         if: github.ref == 'refs/heads/main'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-package
           path: .
 
       - name: Get artifacts
         if: github.ref == 'refs/heads/main'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-controller-package
           path: .
@@ -310,7 +310,7 @@ jobs:
 
       - name: Get artifacts (tagged package)
         if: needs.release-info.outputs.is_tag == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.release-info.outputs.artifact_name }}
           path: .
@@ -335,18 +335,18 @@ jobs:
 
     steps:
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: latest
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           registry-url: "https://registry.npmjs.org"
 
       - name: Get artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.release-info.outputs.artifact_name }}
           path: .
@@ -362,15 +362,15 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
@@ -379,19 +379,19 @@ jobs:
         run: pnpm install
 
       - name: Get artifacts (scramjet/core)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet
           path: packages/core/dist
 
       - name: Get artifacts (scramjet/controller)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-controller
           path: packages/controller/dist
 
       - name: Get artifacts (scramjet/utils)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-utils
           path: packages/utils/dist
@@ -400,7 +400,7 @@ jobs:
         run: VITE_WISP_URL="wss://anura.pro/" CV_PREBUILT=core,controller,utils ./cv build demo
 
       - name: Upload Artifact (frontend)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend
           path: ./packages/demo/dist
@@ -414,16 +414,16 @@ jobs:
 
     steps:
       - name: Get artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: frontend
           path: .
 
       - name: Upload pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: .
 
       - name: Deploy to github
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

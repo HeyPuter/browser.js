@@ -49,6 +49,7 @@ export function getComputedStyleForNode(
 
   return {
     computedStyle: toCssProperties(computedStyle),
+    extraFields: { isAppearanceBase: false },
   }
 }
 

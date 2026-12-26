@@ -28,6 +28,7 @@ export const cdpConfig = defineConfig({
 	output: {
 		filename: "chobitsu.js",
 		path: join(cdpdir, "dist"),
+		module: true,
 		library: {
 			type: "module",
 		},
@@ -37,9 +38,6 @@ export const cdpConfig = defineConfig({
 	},
 	module: {
 		rules: [tsloader, cssloader],
-	},
-	experiments: {
-		outputModule: true,
 	},
 	externals: {
 		axios: "axios",

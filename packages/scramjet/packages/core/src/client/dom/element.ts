@@ -51,6 +51,16 @@ export default function (client: ScramjetClient, _self: Self) {
 			return hidden === null ? result : super.querySelectorAll(hidden);
 		}
 
+		matches<K extends keyof HTMLElementTagNameMap>(
+			selectors: K
+		): this is HTMLElementTagNameMap[K];
+		matches<K extends keyof SVGElementTagNameMap>(
+			selectors: K
+		): this is SVGElementTagNameMap[K];
+		matches<K extends keyof MathMLElementTagNameMap>(
+			selectors: K
+		): this is MathMLElementTagNameMap[K];
+		matches(selectors: string): boolean;
 		@Arguments("DOMString")
 		@Returns("boolean")
 		matches(selectors: string): boolean {

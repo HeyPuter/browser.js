@@ -104,7 +104,8 @@ pub const NODES: &[NodeDef] = &[
             "TaggedTemplateExpression",
             "TemplateLiteral",
             "ImportExpression",
-            "MetaProperty",
+            "ImportMeta",
+            "NewTarget",
             "AwaitExpression",
             "YieldExpression",
             "Super",
@@ -155,7 +156,7 @@ pub const NODES: &[NodeDef] = &[
     NodeDef {
         name: "ObjectPropertyKind",
         fields: &[],
-        variants: &["ObjectProperty", "SpreadElement"],
+        variants: &["ObjectProperty", "ObjectMethodProperty", "SpreadElement"],
     },
     NodeDef {
         name: "ObjectProperty",
@@ -167,10 +168,21 @@ pub const NODES: &[NodeDef] = &[
         variants: &[],
     },
     NodeDef {
+        name: "ObjectMethodProperty",
+        fields: &[
+            f("key", "PropertyKey", Cardinality::One),
+            f("value", "Function", Cardinality::One),
+        ],
+        variants: &[],
+    },
+    NodeDef {
         name: "PropertyKey",
         fields: &[],
         variants: &[
             "StaticIdentifier",
+            "StaticStringLiteral",
+            "StaticNumericLiteral",
+            "StaticBigIntLiteral",
             "PrivateIdentifier",
             "Expression",
             "StringLiteral",
@@ -181,6 +193,21 @@ pub const NODES: &[NodeDef] = &[
     },
     NodeDef {
         name: "StaticIdentifier",
+        fields: &[],
+        variants: &[],
+    },
+    NodeDef {
+        name: "StaticStringLiteral",
+        fields: &[],
+        variants: &[],
+    },
+    NodeDef {
+        name: "StaticNumericLiteral",
+        fields: &[],
+        variants: &[],
+    },
+    NodeDef {
+        name: "StaticBigIntLiteral",
         fields: &[],
         variants: &[],
     },
@@ -231,21 +258,39 @@ pub const NODES: &[NodeDef] = &[
         name: "ArrowFunctionExpression",
         fields: &[
             f("params", "FormalParameters", Cardinality::One),
-            f("body", "FunctionBody", Cardinality::One),
+            f("body", "ArrowFunctionBody", Cardinality::One),
         ],
         variants: &[],
+    },
+    NodeDef {
+        name: "ArrowFunctionBody",
+        fields: &[],
+        variants: &[
+            "FunctionBody",
+            "Expression",
+        ],
     },
     NodeDef {
         name: "FormalParameters",
         fields: &[
             f("items", "FormalParameter", Cardinality::Vec),
-            f("rest", "BindingRestElement", Cardinality::Opt),
+            f("rest", "FormalParameterRest", Cardinality::Opt),
         ],
         variants: &[],
     },
     NodeDef {
         name: "FormalParameter",
-        fields: &[f("pattern", "BindingPattern", Cardinality::One)],
+        fields: &[
+            f("pattern", "BindingPattern", Cardinality::One),
+            f("initializer", "Expression", Cardinality::Opt),
+        ],
+        variants: &[],
+    },
+    NodeDef {
+        name: "FormalParameterRest",
+        fields: &[
+            f("rest", "BindingRestElement", Cardinality::One),
+        ],
         variants: &[],
     },
     NodeDef {
@@ -461,11 +506,13 @@ pub const NODES: &[NodeDef] = &[
         variants: &[],
     },
     NodeDef {
-        name: "MetaProperty",
-        fields: &[
-            f("meta", "IdentifierName", Cardinality::One),
-            f("property", "IdentifierName", Cardinality::One),
-        ],
+        name: "ImportMeta",
+        fields: &[],
+        variants: &[],
+    },
+    NodeDef {
+        name: "NewTarget",
+        fields: &[],
         variants: &[],
     },
     NodeDef {
@@ -515,10 +562,18 @@ pub const NODES: &[NodeDef] = &[
     NodeDef {
         name: "ArrayAssignmentTarget",
         fields: &[
-            f("elements", "AssignmentTargetMaybeDefault", Cardinality::Vec),
+            f("elements", "ArrayAssignmentTargetElement", Cardinality::Vec),
             f("rest", "AssignmentTargetRest", Cardinality::Opt),
         ],
         variants: &[],
+    },
+    NodeDef {
+        name: "ArrayAssignmentTargetElement",
+        fields: &[],
+        variants: &[
+            "Elision",
+            "AssignmentTargetMaybeDefault",
+        ],
     },
     NodeDef {
         name: "AssignmentTargetRest",
@@ -570,11 +625,6 @@ pub const NODES: &[NodeDef] = &[
     // ===== binding patterns =====
     NodeDef {
         name: "BindingPattern",
-        fields: &[f("kind", "BindingPatternKind", Cardinality::One)],
-        variants: &[],
-    },
-    NodeDef {
-        name: "BindingPatternKind",
         fields: &[],
         variants: &[
             "BindingIdentifier",
@@ -594,10 +644,18 @@ pub const NODES: &[NodeDef] = &[
     NodeDef {
         name: "ArrayPattern",
         fields: &[
-            f("elements", "BindingPattern", Cardinality::Vec),
+            f("elements", "ArrayPatternElement", Cardinality::Vec),
             f("rest", "BindingRestElement", Cardinality::Opt),
         ],
         variants: &[],
+    },
+    NodeDef {
+        name: "ArrayPatternElement",
+        fields: &[],
+        variants: &[
+            "Elision",
+            "BindingPattern",
+        ],
     },
     NodeDef {
         name: "AssignmentPattern",
@@ -642,7 +700,9 @@ pub const NODES: &[NodeDef] = &[
             "ImportDeclaration",
             "ExportAllDeclaration",
             "ExportDefaultDeclaration",
+            "ExportDeclaration",
             "ExportNamedDeclaration",
+            "ExportFromDeclaration",
             "BreakStatement",
             "ContinueStatement",
             "DebuggerStatement",
@@ -886,11 +946,24 @@ pub const NODES: &[NodeDef] = &[
         ],
     },
     NodeDef {
+        name: "ExportDeclaration",
+        fields: &[
+            f("declaration", "Declaration", Cardinality::One),
+        ],
+        variants: &[],
+    },
+    NodeDef {
         name: "ExportNamedDeclaration",
         fields: &[
-            f("declaration", "Declaration", Cardinality::Opt),
             f("specifiers", "ExportSpecifier", Cardinality::Vec),
-            f("source", "StringLiteral", Cardinality::Opt),
+        ],
+        variants: &[],
+    },
+    NodeDef {
+        name: "ExportFromDeclaration",
+        fields: &[
+            f("specifiers", "ExportSpecifier", Cardinality::Vec),
+            f("source", "StringLiteral", Cardinality::One),
         ],
         variants: &[],
     },

@@ -120,13 +120,13 @@ export default function (client: ScramjetClient) {
 
 		@Arguments("DOMString")
 		@Returns("sequence<PerformanceEntry>")
-		getEntriesByType(type: string): PerformanceEntry[] {
+		getEntriesByType(type: string): any[] {
 			return visible(super.getEntriesByType(type));
 		}
 
 		@Arguments("DOMString", "optional DOMString?")
 		@Returns("sequence<PerformanceEntry>")
-		getEntriesByName(name: string, type?: string | null): PerformanceEntry[] {
+		getEntriesByName(name: string, type?: string | null): any[] {
 			return byName(
 				type === undefined || type === null
 					? super.getEntries()
@@ -145,7 +145,7 @@ export default function (client: ScramjetClient) {
 
 		@Arguments("DOMString")
 		@Returns("sequence<PerformanceEntry>")
-		getEntriesByType(type: string): PerformanceEntry[] {
+		getEntriesByType(type: string): any[] {
 			return visible(super.getEntriesByType(type));
 		}
 
@@ -155,7 +155,7 @@ export default function (client: ScramjetClient) {
 		// always answered empty where it means "any type"
 		@Arguments("DOMString", "optional DOMString?")
 		@Returns("sequence<PerformanceEntry>")
-		getEntriesByName(name: string, type?: string | null): PerformanceEntry[] {
+		getEntriesByName(name: string, type?: string | null): any[] {
 			return byName(
 				type === undefined || type === null
 					? super.getEntries()

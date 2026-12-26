@@ -9,7 +9,7 @@ import {
 // fresh clone only needs `./cv <anything>` to get a working tree
 const DREAMLAND = {
 	url: "https://github.com/MercuryWorkshop/dreamlandjs",
-	rev: "9dfb8bc19b186d955d8fed4cee4aa4a19197d778",
+	rev: "7b0b82997a25c9432695f3e0e28d7fbbbe3bed4a",
 	dir: join(import.meta.dirname, "external/dreamlandjs"),
 };
 

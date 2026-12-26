@@ -135,7 +135,7 @@ pub fn create_js_output(out: RewriteResult, url: String, src: String) -> Result<
 	#[cfg(feature = "debug")]
 	{
 		let src = std::sync::Arc::new(
-			oxc::diagnostics::NamedSource::new(url, src).with_language("javascript"),
+			oxc::diagnostics::NamedSource::new(url, src),
 		);
 		let errs: Vec<_> = out
 			.errors

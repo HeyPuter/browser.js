@@ -25,8 +25,8 @@ function nodeExternals(
 	callback: (
 		err?: Error,
 		result?: ExternalItemValue,
-		type?: ExternalsType,
-	) => void,
+		type?: ExternalsType
+	) => void
 ) {
 	if (!/^(\.|\/)/.test(request || "")) {
 		return callback(undefined, request);
@@ -85,7 +85,7 @@ class ExternalStubPlugin {
 		// so match any `<ident>.d(<ident>, { ... })` shape.
 		const defMatches = [
 			...source.matchAll(
-				/\b[A-Za-z_$][\w$]*\.d\([A-Za-z_$][\w$]*,\s*\{([\s\S]*?)\}\)/g,
+				/\b[A-Za-z_$][\w$]*\.d\([A-Za-z_$][\w$]*,\s*\{([\s\S]*?)\}\)/g
 			),
 		];
 		if (defMatches.length > 0) {
@@ -119,7 +119,7 @@ class ExternalStubPlugin {
 				source = readFileSync(bundlePath, "utf-8");
 			} catch (e: any) {
 				console.error(
-					`ExternalStubPlugin: cannot read ${bundlePath}: ${e.message}`,
+					`ExternalStubPlugin: cannot read ${bundlePath}: ${e.message}`
 				);
 				return;
 			}
@@ -127,7 +127,7 @@ class ExternalStubPlugin {
 			const names = this.extractRuntimeExportNames(source);
 			if (names.length === 0) {
 				console.warn(
-					`ExternalStubPlugin: no exports discovered in ${bundlePath}; stub not written`,
+					`ExternalStubPlugin: no exports discovered in ${bundlePath}; stub not written`
 				);
 				return;
 			}
@@ -135,7 +135,7 @@ class ExternalStubPlugin {
 			const stub = this.renderExternalStub(names, this.globalName);
 			writeFileSync(stubPath, stub);
 			console.log(
-				`ExternalStubPlugin: wrote ${this.stubFilename} (${names.length} exports → globalThis.${this.globalName})`,
+				`ExternalStubPlugin: wrote ${this.stubFilename} (${names.length} exports → globalThis.${this.globalName})`
 			);
 		});
 	}
@@ -149,7 +149,7 @@ class ExternalStubPlugin {
  */
 const createTypeChecker = (
 	dir: string,
-	options: Pick<TsCheckerRspackPluginOptions, "issue"> = {},
+	options: Pick<TsCheckerRspackPluginOptions, "issue"> = {}
 ) =>
 	new TsCheckerRspackPlugin({
 		typescript: {
@@ -180,7 +180,7 @@ class TscAliasRewritePlugin {
 			() => {
 				this.schedule();
 				return [];
-			},
+			}
 		);
 	}
 
@@ -215,7 +215,7 @@ try {
 	wasmB64 = (await readFile(wasmPath)).toString("base64");
 } catch {
 	throw new Error(
-		`${wasmPath} is missing: build the rewriter first with \`./cv build wasm\``,
+		`${wasmPath} is missing: build the rewriter first with \`./cv build wasm\``
 	);
 }
 
@@ -252,7 +252,7 @@ export const tsloader = {
 		{
 			loader: resolve(
 				__dirname,
-				"packages/core/tools/intercept-heritage-loader.mjs",
+				"packages/core/tools/intercept-heritage-loader.mjs"
 			),
 		},
 	],
@@ -288,7 +288,7 @@ const createGenericConfig = (options: Partial<RspackOptions>) => {
 			minimizer: [
 				new rspack.SwcJsMinimizerRspackPlugin({
 					minimizerOptions: {
-						module: options.output?.libraryTarget === "module",
+						module: options.output?.module === true,
 					},
 				}),
 			],
@@ -366,7 +366,7 @@ const createScramjetConfig = (options: ScramjetBuildConfig) => {
 };
 
 const sjpackagemeta = JSON.parse(
-	await readFile(join(scramjetdir, "package.json"), "utf-8"),
+	await readFile(join(scramjetdir, "package.json"), "utf-8")
 );
 // IIFE build that does NOT bundle the wasm, exposes global $scramjet
 const iifeConfig = createScramjetConfig({
@@ -441,7 +441,7 @@ const knownCoreIssues: Pick<TsCheckerRspackPluginOptions, "issue"> = {
 // Attached only to this build to avoid running a checker worker per config.
 iifeConfig.plugins!.push(
 	createTypeChecker(scramjetdir, knownCoreIssues),
-	new TscAliasRewritePlugin(join(scramjetdir, "tsconfig.types.json")),
+	new TscAliasRewritePlugin(join(scramjetdir, "tsconfig.types.json"))
 );
 
 // no wasm bundled, esmodule
@@ -453,7 +453,10 @@ const moduleConfig = createScramjetConfig({
 	output: {
 		filename: "scramjet.mjs",
 		path: join(scramjetdir, "dist"),
-		libraryTarget: "module",
+		module: true,
+		library: {
+			type: "module",
+		},
 		iife: false,
 	},
 	// do not embed the wasm in this build
@@ -461,9 +464,6 @@ const moduleConfig = createScramjetConfig({
 	extraConfig: {
 		performance: {
 			hints: false,
-		},
-		experiments: {
-			outputModule: true,
 		},
 	},
 });
@@ -473,7 +473,7 @@ moduleConfig.plugins!.push(
 		stubFilename: "scramjet-external.mjs",
 		globalName: "$scramjet",
 		outputDir: join(scramjetdir, "dist"),
-	}),
+	})
 );
 
 // wasm bundled, esmodule
@@ -485,7 +485,10 @@ const moduleBundledConfig = createScramjetConfig({
 	output: {
 		filename: "scramjet_bundled.mjs",
 		path: join(scramjetdir, "dist"),
-		libraryTarget: "module",
+		module: true,
+		library: {
+			type: "module",
+		},
 		iife: false,
 	},
 	rewriterWasm: JSON.stringify(wasmB64),
@@ -493,15 +496,12 @@ const moduleBundledConfig = createScramjetConfig({
 		performance: {
 			hints: false,
 		},
-		experiments: {
-			outputModule: true,
-		},
 	},
 });
 
 // Load WASM for rewriter
 const controllermeta = JSON.parse(
-	await readFile(join(controllerdir, "package.json"), "utf-8"),
+	await readFile(join(controllerdir, "package.json"), "utf-8")
 );
 const controllerVersionDefines = new rspack.DefinePlugin({
 	SCRAMJET_EXPECTED_VERSION: JSON.stringify(sjpackagemeta.version),
@@ -550,7 +550,7 @@ const controllerConfig = createGenericConfig({
 });
 
 const utilsmeta = JSON.parse(
-	await readFile(join(utilsdir, "package.json"), "utf-8"),
+	await readFile(join(utilsdir, "package.json"), "utf-8")
 );
 const utilsVersionDefines = new rspack.DefinePlugin({
 	SCRAMJET_EXPECTED_VERSION: JSON.stringify(sjpackagemeta.version),
@@ -589,11 +589,11 @@ const utilsModuleConfig = createGenericConfig({
 	output: {
 		filename: "scramjet-utils.mjs",
 		path: join(utilsdir, "dist"),
-		libraryTarget: "module",
+		module: true,
+		library: {
+			type: "module",
+		},
 		iife: false,
-	},
-	experiments: {
-		outputModule: true,
 	},
 	target: "web",
 	plugins: [utilsVersionDefines, buildInfoDefines(utilsmeta.version)],
@@ -610,10 +610,10 @@ const bootstrapConfig = createGenericConfig({
 		filename: "bootstrap-[name].js",
 		path: join(bootstrapdir, "dist"),
 		iife: false,
-		libraryTarget: "module",
-	},
-	experiments: {
-		outputModule: true,
+		module: true,
+		library: {
+			type: "module",
+		},
 	},
 	target: "node",
 	externals: [nodeExternals],
@@ -648,11 +648,11 @@ const createProxyAppConfig = createGenericConfig({
 	output: {
 		path: join(createproxyappdir, "dist"),
 		filename: "[name].js",
-		libraryTarget: "module",
+		module: true,
+		library: {
+			type: "module",
+		},
 		iife: false,
-	},
-	experiments: {
-		outputModule: true,
 	},
 	target: "node",
 	module: {

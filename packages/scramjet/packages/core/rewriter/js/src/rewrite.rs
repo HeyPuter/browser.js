@@ -1,6 +1,7 @@
 use oxc::{
 	ast::ast::AssignmentOperator,
-	span::{Atom, Span},
+	span::Span,
+	str::Str,
 };
 use smallvec::{SmallVec, smallvec};
 
@@ -59,19 +60,19 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 	},
 	/// `location` -> `$sj_location`
 	RewriteProperty {
-		ident: Atom<'data>,
+		ident: Str<'data>,
 	},
 
 	/// `location` -> `$sj_location: location`
 	RebindProperty {
-		ident: Atom<'data>,
+		ident: Str<'data>,
 		tempvar: bool,
 	},
 	// `location` -> `cfg.templocid`
 	TempVar,
 
 	WrapObjectAssignment {
-		restids: Vec<Atom<'data>>,
+		restids: Vec<Str<'data>>,
 		location_assigned: bool,
 	},
 
@@ -82,7 +83,7 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 	#[allow(dead_code)]
 	/// `$scramerr(name)`
 	ScramErr {
-		ident: Atom<'data>,
+		ident: Str<'data>,
 	},
 	/// `eval(cfg.rewritefn(inner))`
 	Eval {
@@ -90,13 +91,13 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 	},
 	/// `((t)=>$scramjet$tryset(name,"op",t)||(name op t))(rhs)`
 	Assignment {
-		name: Atom<'data>,
+		name: Str<'data>,
 		rhs: Span,
 		op: AssignmentOperator,
 	},
 	/// `ident,` -> `ident: cfg.wrapfn(ident),`
 	ShorthandObj {
-		name: Atom<'data>,
+		name: Str<'data>,
 	},
 	SourceTag,
 	/// `;`
@@ -104,7 +105,7 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 
 	// ;cfg.cleanrestfn(restids[0]); cfg.cleanrestfn(restid[1]);
 	CleanFunction {
-		restids: Vec<Atom<'data>>,
+		restids: Vec<Str<'data>>,
 		expression: bool,
 		location_assigned: bool,
 		wrap: bool,
@@ -112,7 +113,7 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 	},
 	/// `var location = ...` -> `var cfg.temploc = ..., cfg.tempunused = (cfg.cleanrestfn(restids[0]),cfg.trysetfn(location,"=",cfg.temploc)||location=cfg.temploc)`
 	CleanVariableDeclaration {
-		restids: Vec<Atom<'data>>,
+		restids: Vec<Str<'data>>,
 		location_assigned: bool,
 		declare_local_location: bool,
 	},
@@ -142,13 +143,13 @@ impl<'alloc: 'data, 'data> Rewrite<'alloc, 'data> {
 		Self { span, ty }
 	}
 
-	pub fn into_inner(self) -> SmallVec<[JsChange<'alloc, 'data>; 2]> {
+	pub fn into_inner(self) -> SmallVec<JsChange<'alloc, 'data>, 2> {
 		self.ty.into_inner(self.span)
 	}
 }
 
 impl<'alloc: 'data, 'data> RewriteType<'alloc, 'data> {
-	fn into_inner(self, span: Span) -> SmallVec<[JsChange<'alloc, 'data>; 2]> {
+	fn into_inner(self, span: Span) -> SmallVec<JsChange<'alloc, 'data>, 2> {
 		macro_rules! span {
 			(start) => {
 				Span::new(span.start, span.start)
@@ -277,7 +278,7 @@ impl<'alloc: 'data, 'data> RewriteType<'alloc, 'data> {
 				// the prelude reaches from the call to the object rather than
 				// sitting at the call's start, so that the parens of a
 				// `(a.b)()` are consumed by it instead of being left behind
-				let mut out: SmallVec<[JsChange; 2]> = smallvec![
+				let mut out: SmallVec<JsChange, 2> = smallvec![
 					change!(span!(span object start), CallFnPrelude),
 					change!(span!(object expression between), CallFnLeft { optional, computed, optional_call, throws }),
 				];
@@ -304,7 +305,7 @@ impl<'alloc: 'data, 'data> RewriteType<'alloc, 'data> {
 			}
 			Self::ChainGuard { computed, throws } => smallvec![change!(span, ChainGuard { computed, throws })],
 			Self::LiteralCallFn { args, inner, receiver, optional_call } => {
-				let mut out: SmallVec<[JsChange; 2]> =
+				let mut out: SmallVec<JsChange, 2> =
 					smallvec![change!(span!(start), LiteralCallFnLeft { receiver, optional_call })];
 
 				match (&args, optional_call) {

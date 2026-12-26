@@ -111,7 +111,7 @@ fn main() -> Result<()> {
 			let res = rewriter.rewrite(&data, &config)?;
 
 			let source =
-				Arc::new(NamedSource::new(data.clone(), config.base).with_language("javascript"));
+				Arc::new(NamedSource::new(data.clone(), config.base));
 
 			eprintln!(
 				"rewritten:\n",
@@ -184,11 +184,11 @@ fn main() -> Result<()> {
 				})
 				.parse();
 
-			if parsed.panicked {
+			if parsed.fatal_error {
 				use std::fmt::Write;
 
 				let mut errors = String::new();
-				for error in parsed.errors {
+				for error in parsed.diagnostics {
 					writeln!(errors, "{error}")?;
 				}
 				panic!("oxc panicked");

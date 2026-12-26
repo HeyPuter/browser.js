@@ -2,11 +2,11 @@
 	"name": "@mercuryworkshop/scramjet-demo",
 	"version": "0.0.1",
 	"type": "module",
-	"packageManager": "pnpm@10.12.1",
+	"packageManager": "pnpm@12.31.0",
 	"license": "AGPL-3.0-only",
 	"devDependencies": {
-		"vite": "^7.3.1",
-		"vite-plugin-static-copy": "^3.1.6"
+		"vite": "^8.4.6",
+		"vite-plugin-static-copy": "^4.1.1"
 	},
 	"dependencies": {
 		"@mercuryworkshop/scramjet-controller": "workspace:*",
@@ -16,6 +16,6 @@
 		"@mercuryworkshop/libcurl-transport": "catalog:",
 		"@mercuryworkshop/epoxy-transport": "catalog:",
 		"dreamland": "^0.1.3",
-		"monaco-editor": "^0.54.0"
+		"monaco-editor": "^0.58.0"
 	}
 }

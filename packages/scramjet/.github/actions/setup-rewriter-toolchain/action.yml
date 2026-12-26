@@ -5,7 +5,7 @@ inputs:
   wasm-bindgen-version:
     description: "Version of wasm-bindgen-cli to install"
     required: false
-    default: "0.2.105"
+    default: "0.2.131"
   rewriter-path:
     description: "Path to the rewriter directory for Rust cache"
     required: true
@@ -24,7 +24,7 @@ runs:
         shared-key: "rewriter"
 
     - name: Cache cargo bin tools
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cargo/bin
         key: cargo-bin-${{ runner.os }}-wbg${{ inputs.wasm-bindgen-version }}-wasm-snip

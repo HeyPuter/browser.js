@@ -4,20 +4,21 @@ use coverage_macro::coverage_checked;
 use oxc::{
 	allocator::{Allocator, StringBuilder},
 	ast::ast::{
-		AssignmentExpression, AssignmentTarget, AssignmentTargetMaybeDefault,
+		ArrayAssignmentTargetElement, ArrowFunctionBody, AssignmentExpression, AssignmentTarget, AssignmentTargetMaybeDefault,
 		AssignmentTargetProperty, AssignmentTargetPropertyIdentifier, BindingPattern,
-		BindingPatternKind, BindingProperty, CallExpression, ChainElement, ComputedMemberExpression,
+		BindingProperty, CallExpression, ChainElement, ComputedMemberExpression,
 		WithStatement,
-		DebuggerStatement, ExportAllDeclaration, ExportNamedDeclaration, Expression, ForStatement,
+		DebuggerStatement, ExportAllDeclaration, ExportDeclaration, ExportFromDeclaration, ExportNamedDeclaration, Expression, ForStatement,
 		ForStatementInit, ForStatementLeft, FormalParameter, FunctionBody, IdentifierReference,
-		ImportDeclaration, ImportExpression, MemberExpression, MetaProperty, NewExpression,
+		ImportDeclaration, ImportExpression, ImportMeta, MemberExpression, NewExpression,
 		ObjectAssignmentTarget, ObjectExpression, ObjectPattern, ObjectPropertyKind,
 		PrivateIdentifier, PropertyKey, ReturnStatement, SimpleAssignmentTarget, Statement,
 		StringLiteral, ThisExpression, UnaryExpression, UnaryOperator, UpdateExpression,
 		VariableDeclaration, VariableDeclarationKind, VariableDeclarator,
 	},
 	ast_visit::{Visit, walk},
-	span::{Atom, GetSpan, Span},
+	span::{GetSpan, Span},
+	str::{JSStr, Str},
 };
 
 use crate::{
@@ -70,6 +71,26 @@ macro_rules! skip_field { ($($t:tt)*) => {}; }
 // maybe move this out of this lib?
 const UNSAFE_GLOBALS: &[&str] = &["parent", "top", "location", "eval"];
 
+/// The unsafe global a string literal spells, if it spells one. A string with a lone surrogate never does.
+fn unsafe_global(value: JSStr) -> Option<&'static str> {
+	UNSAFE_GLOBALS.iter().copied().find(|global| value == *global)
+}
+
+/// The text of a string that is about to be parsed as a url, which takes a scalar value string: a lone surrogate
+/// is replaced rather than kept.
+///
+/// https://webidl.spec.whatwg.org/#dfn-obtain-unicode
+fn scalar_value_string(value: JSStr) -> std::borrow::Cow<str> {
+	match value.as_str() {
+		Some(text) => text.into(),
+		None => value
+			.chars()
+			.map(|c| c.to_char().unwrap_or(char::REPLACEMENT_CHARACTER))
+			.collect::<String>()
+			.into(),
+	}
+}
+
 pub struct Visitor<'alloc, 'data, E>
 where
 	E: UrlRewriter,
@@ -99,7 +120,7 @@ where
 			builder.push_str("__URL_REWRITER_ALREADY_ERRORED__");
 		} else if let Err(err) =
 			self.rewriter
-				.rewrite(self.config, &self.flags, &url.value, &mut builder, module)
+				.rewrite(self.config, &self.flags, &scalar_value_string(url.value), &mut builder, module)
 		{
 			self.error.replace(err);
 			builder.push_str("__URL_REWRITER_ERROR__");
@@ -110,8 +131,8 @@ where
 			.add(rewrite!(url.span.shrink(1), Replace { text }));
 	}
 
-	fn rewrite_ident(&mut self, name: &Atom, span: Span) {
-		if UNSAFE_GLOBALS.contains(&name.as_str()) {
+	fn rewrite_ident(&mut self, name: &str, span: Span) {
+		if UNSAFE_GLOBALS.contains(&name) {
 			self.jschanges.add(rewrite!(span, WrapFn { enclose: true }));
 		}
 	}
@@ -154,7 +175,7 @@ where
 			| Expression::RegExpLiteral(_)
 			| Expression::BooleanLiteral(_) => {}
 			Expression::StringLiteral(lit) => {
-				if UNSAFE_GLOBALS.contains(&lit.value.as_str()) {
+				if unsafe_global(lit.value).is_some() {
 					self.jschanges
 						.add(rewrite!(it.expression.span(), WrapProperty,));
 				}
@@ -169,7 +190,7 @@ where
 	fn recurse_object_assignment_target(
 		&mut self,
 		s: &ObjectAssignmentTarget<'data>,
-		restids: &mut Vec<Atom<'data>>,
+		restids: &mut Vec<Str<'data>>,
 		location_assigned: &mut bool,
 	) {
 		if let Some(r) = &s.rest {
@@ -181,7 +202,7 @@ where
 						restids.push(self.alloc.alloc_str(&self.config.templocid).into());
 						*location_assigned = true;
 					} else {
-						restids.push(i.name);
+						restids.push(i.name.into());
 					}
 				}
 				_ => panic!("what?"),
@@ -202,7 +223,7 @@ where
 						self.jschanges.add(rewrite!(
 							p.binding.span(),
 							RebindProperty {
-								ident: p.binding.name.clone(),
+								ident: p.binding.name.into(),
 								tempvar,
 							}
 						));
@@ -227,19 +248,20 @@ where
 							if UNSAFE_GLOBALS.contains(&id.name.to_string().as_str()) {
 								self.jschanges.add(rewrite!(
 									p.name.span(),
-									RewriteProperty { ident: id.name }
+									RewriteProperty { ident: id.name.into() }
 								));
 							}
 						}
-						PropertyKey::StringLiteral(s) => {
-							if UNSAFE_GLOBALS.contains(&s.value.to_string().as_str()) {
-								self.jschanges.add(rewrite!(s.span(), RewriteProperty { ident: s.value }));
+						PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => {
+							if let Some(global) = unsafe_global(s.value) {
+								self.jschanges.add(rewrite!(s.span(), RewriteProperty { ident: global.into() }));
 							}
 						}
 
 						// this is really annoying, we have to list out all the things that *aren't* expressions, you can't just check if it is one
 						// otherwise { 0:location } rewrites to { scramjet$prop(0):location } which is obviously invalid syntax
-						PropertyKey::NumericLiteral(_) | PropertyKey::RegExpLiteral(_) | PropertyKey::BigIntLiteral(_) | PropertyKey::PrivateIdentifier(_) => {}
+						PropertyKey::StaticNumericLiteral(_) | PropertyKey::StaticBigIntLiteral(_)
+						| PropertyKey::NumericLiteral(_) | PropertyKey::RegExpLiteral(_) | PropertyKey::BigIntLiteral(_) | PropertyKey::PrivateIdentifier(_) => {}
 
 						_ => {
 							// { ["location"]: x } = self;
@@ -285,36 +307,34 @@ where
 	fn recurse_array_assignment_target(
 		&mut self,
 		s: &oxc::ast::ast::ArrayAssignmentTarget<'data>,
-		restids: &mut Vec<Atom<'data>>,
+		restids: &mut Vec<Str<'data>>,
 		location_assigned: &mut bool,
 	) {
 		// note that i don't actually have to care about the rest param here since it wont have dangerous props. i still need to keep track of the object destructure rests though
 		for elem in &s.elements {
-			if let Some(elem) = elem {
-				match elem {
-					AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(p) => {
-						if let Some(name) = p.binding.get_identifier_name()
-							&& name == "location"
-						{
-							self.jschanges.add(rewrite!(p.span(), TempVar));
-							*location_assigned = true;
-						}
-						walk::walk_expression(self, &p.init);
+			match elem {
+				ArrayAssignmentTargetElement::AssignmentTargetWithDefault(p) => {
+					if let Some(name) = p.binding.get_identifier_name()
+						&& name == "location"
+					{
+						self.jschanges.add(rewrite!(p.span(), TempVar));
+						*location_assigned = true;
 					}
-					AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(p) => {
-						if p.name == "location" {
-							self.jschanges.add(rewrite!(p.span(), TempVar));
-							*location_assigned = true;
-						}
-					}
-					AssignmentTargetMaybeDefault::ObjectAssignmentTarget(o) => {
-						self.recurse_object_assignment_target(o, restids, location_assigned);
-					}
-					AssignmentTargetMaybeDefault::ArrayAssignmentTarget(a) => {
-						self.recurse_array_assignment_target(a, restids, location_assigned);
-					}
-					_ => {}
+					walk::walk_expression(self, &p.init);
 				}
+				ArrayAssignmentTargetElement::AssignmentTargetIdentifier(p) => {
+					if p.name == "location" {
+						self.jschanges.add(rewrite!(p.span(), TempVar));
+						*location_assigned = true;
+					}
+				}
+				ArrayAssignmentTargetElement::ObjectAssignmentTarget(o) => {
+					self.recurse_object_assignment_target(o, restids, location_assigned);
+				}
+				ArrayAssignmentTargetElement::ArrayAssignmentTarget(a) => {
+					self.recurse_array_assignment_target(a, restids, location_assigned);
+				}
+				_ => {}
 			}
 		}
 	}
@@ -322,24 +342,24 @@ where
 	fn recurse_binding_pattern(
 		&mut self,
 		it: &BindingPattern<'data>,
-		restids: &mut Vec<Atom<'data>>,
+		restids: &mut Vec<Str<'data>>,
 		no_shadow: bool,
 		location_assigned: &mut bool,
 	) {
-		match &it.kind {
-			BindingPatternKind::BindingIdentifier(p) => {
+		match it {
+			BindingPattern::BindingIdentifier(p) => {
 				// let a = 0;
 				if no_shadow && p.name == "location" {
 					self.jschanges.add(rewrite!(p.span, TempVar));
 					*location_assigned = true;
 				}
 			}
-			BindingPatternKind::AssignmentPattern(p) => {
+			BindingPattern::AssignmentPattern(p) => {
 				// const {a = 1} = 1;
 				walk::walk_binding_pattern(self, &p.left);
 				walk::walk_expression(self, &p.right);
 			}
-			BindingPatternKind::ObjectPattern(p) => {
+			BindingPattern::ObjectPattern(p) => {
 				for prop in &p.properties {
 					match &prop.key {
 						PropertyKey::StaticIdentifier(id) => {
@@ -354,7 +374,7 @@ where
 									self.jschanges.add(rewrite!(
 										id.span(),
 										RebindProperty {
-											ident: id.name,
+											ident: id.name.into(),
 											tempvar
 										}
 									));
@@ -377,25 +397,26 @@ where
 									} else {
 										self.jschanges.add(rewrite!(
 											id.span(),
-											RewriteProperty { ident: id.name }
+											RewriteProperty { ident: id.name.into() }
 										));
 									}
 								}
 							}
 						}
-						PropertyKey::StringLiteral(id) => {
+						PropertyKey::StaticStringLiteral(id) | PropertyKey::StringLiteral(id) => {
 							// const { "location": x } = self;
 							// this cannot be shorthand, so we can use the easy path
-							if UNSAFE_GLOBALS.contains(&id.value.to_string().as_str()) {
+							if let Some(global) = unsafe_global(id.value) {
 								self.jschanges.add(rewrite!(
 									id.span.shrink(1),
-									RewriteProperty { ident: id.value }
+									RewriteProperty { ident: global.into() }
 								));
 							}
 						}
 
 						// see comment in recurse_object_assignment_target
-						PropertyKey::NumericLiteral(_) | PropertyKey::RegExpLiteral(_) | PropertyKey::BigIntLiteral(_) | PropertyKey::PrivateIdentifier(_) => {}
+						PropertyKey::StaticNumericLiteral(_) | PropertyKey::StaticBigIntLiteral(_)
+						| PropertyKey::NumericLiteral(_) | PropertyKey::RegExpLiteral(_) | PropertyKey::BigIntLiteral(_) | PropertyKey::PrivateIdentifier(_) => {}
 
 						_ => {
 							// const { ["location"]: x } = self;
@@ -406,14 +427,14 @@ where
 				}
 
 				if let Some(r) = &p.rest {
-					match &r.argument.kind {
-						BindingPatternKind::BindingIdentifier(i) => {
+					match &r.argument {
+						BindingPattern::BindingIdentifier(i) => {
 							if no_shadow && i.name == "location" {
 								self.jschanges.add(rewrite!(i.span, TempVar));
 								restids.push(self.alloc.alloc_str(&self.config.templocid).into());
 								*location_assigned = true;
 							} else {
-								restids.push(i.name);
+								restids.push(i.name.into());
 							}
 						}
 						_ => panic!("what?"),
@@ -427,7 +448,7 @@ where
 	fn handle_var_declarator(
 		&mut self,
 		v: &VariableDeclaration<'data>,
-		restids: &mut Vec<Atom<'data>>,
+		restids: &mut Vec<Str<'data>>,
 		location_assigned: &mut bool,
 	) {
 		// (const/let) location = ... is perfectly fine, no matter the scope
@@ -449,7 +470,7 @@ where
 					self.jschanges.add(rewrite!(
 						s.property.span(),
 						RewriteProperty {
-							ident: s.property.name
+							ident: s.property.name.into()
 						}
 					));
 				}
@@ -469,27 +490,44 @@ where
 		}
 	}
 
-	/// `expression` is an arrow function's `=> x` body, which is a statement
-	/// list only in the AST: its one statement is an expression in the source,
-	/// and a `;` in front of it would not parse.
-	fn function_body(&mut self, it: &FunctionBody<'data>, expression: bool) {
-		// tag function for use in sourcemaps
+	/// The parameters of a function whose destructuring is rewritten. They shadow the global, so none of them is
+	/// given the temploc.
+	fn handle_formal_parameter(
+		&mut self,
+		it: &FormalParameter<'data>,
+		restids: &mut Vec<Str<'data>>,
+		location_assigned: &mut bool,
+	) {
+		if let Some(initializer) = &it.initializer {
+			// function f(a = location) {}
+			walk::walk_binding_pattern(self, &it.pattern);
+			walk::walk_expression(self, initializer);
+		} else {
+			self.recurse_binding_pattern(&it.pattern, restids, false, location_assigned);
+		}
+	}
+
+	/// tag function for use in sourcemaps
+	fn tag_function(&mut self, body: Span) {
 		if self.flags.do_sourcemaps {
 			self.jschanges
-				.add(rewrite!(Span::new(it.span.start, it.span.start), SourceTag));
+				.add(rewrite!(Span::new(body.start, body.start), SourceTag));
 		}
+	}
 
-		if expression {
-			for stmt in &it.statements {
-				self.visit_statement(stmt);
+	fn arrow_function_body(&mut self, it: &ArrowFunctionBody<'data>) {
+		match it {
+			ArrowFunctionBody::FunctionBody(body) => self.visit_function_body(body),
+			// `=> x`
+			_ => {
+				self.tag_function(it.span());
+				walk::walk_arrow_function_body(self, it);
 			}
-		} else {
-			walk::walk_function_body(self, it);
 		}
 	}
 
 	fn handle_for_of_in(&mut self, left: &ForStatementLeft<'data>, right: &Expression<'data>, body: &Statement<'data>) {
-    	let mut restids: Vec<Atom<'data>> = Vec::new();
+    	let mut restids: Vec<Str<'data>> = Vec::new();
 		let mut location_assigned: bool = false;
 		let declare_local_location: bool;
 		if let ForStatementLeft::VariableDeclaration(v) = &left {
@@ -621,7 +659,7 @@ where
 					self.jschanges.add(rewrite!(
 						s.property.span(),
 						RewriteProperty {
-							ident: s.property.name
+							ident: s.property.name.into()
 						}
 					));
 				}
@@ -786,7 +824,7 @@ where
 
 	#[coverage_checked(ImportDeclaration)]
 	fn visit_import_declaration(&mut self, it: &ImportDeclaration<'data>) {
-		let str = it.source.to_string();
+		let str = scalar_value_string(it.source.value);
 		if str.contains(":")
 			|| str.starts_with("/")
 			|| str.starts_with(".")
@@ -809,16 +847,19 @@ where
 	fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'data>) {
 		self.rewrite_url(&it.source, true);
 	}
+	#[coverage_checked(ExportDeclaration)]
+	fn visit_export_declaration(&mut self, it: &ExportDeclaration<'data>) {
+		// the declaration body is normal code and must be rewritten
+		self.visit_declaration(&it.declaration);
+	}
+	#[coverage_checked(ExportFromDeclaration)]
+	fn visit_export_from_declaration(&mut self, it: &ExportFromDeclaration<'data>) {
+		self.rewrite_url(&it.source, true);
+		audit_skip!(it.specifiers, "export {x as y} from only names the exports of another module");
+	}
 	#[coverage_checked(ExportNamedDeclaration)]
 	fn visit_export_named_declaration(&mut self, it: &ExportNamedDeclaration<'data>) {
-		if let Some(source) = &it.source {
-			self.rewrite_url(source, true);
-		}
-		// the declaration body is normal code and must be rewritten, we just can't touch the
-		// specifiers below since those are binding names, not references
-		if let Some(declaration) = &it.declaration {
-			self.visit_declaration(declaration);
-		}
+		// these are binding names, not references, so they can't be touched
 		audit_skip!(it.specifiers, "export {x as y} is safe because you can only export locals");
 	}
 
@@ -833,7 +874,7 @@ where
 		{
 			let start = h.body.span.start + 1;
 			self.jschanges
-				.add(rewrite!(Span::new(start, start), ScramErr { ident }));
+				.add(rewrite!(Span::new(start, start), ScramErr { ident: ident.into() }));
 		}
 
 		if !self.flags.destructure_rewrites {
@@ -843,7 +884,7 @@ where
 
 		if let Some(h) = &it.handler {
 			if let Some(p) = &h.param {
-				let mut restids: Vec<Atom<'data>> = Vec::new();
+				let mut restids: Vec<Str<'data>> = Vec::new();
 				let mut location_assigned: bool = false;
 
 				// variables defined in catch shadow the global, don't rewrite location to the temploc here
@@ -884,7 +925,7 @@ where
 				&& p.shorthand
 			{
 				self.jschanges
-					.add(rewrite!(s.span, ShorthandObj { name: s.name }));
+					.add(rewrite!(s.span, ShorthandObj { name: s.name.into() }));
 				return;
 			}
 		}
@@ -903,16 +944,10 @@ where
 			return;
 		}
 
-		let mut restids: Vec<Atom<'data>> = Vec::new();
+		let mut restids: Vec<Str<'data>> = Vec::new();
 		let mut location_assigned: bool = false;
 		for param in &it.params.items {
-			// function params shadow global, don't rewrite temploc
-			self.recurse_binding_pattern(
-				&param.pattern,
-				&mut restids,
-				false,
-				&mut location_assigned,
-			);
+			self.handle_formal_parameter(param, &mut restids, &mut location_assigned);
 		}
 
 		if let Some(b) = &it.body {
@@ -943,28 +978,27 @@ where
 	) {
 		if !self.flags.destructure_rewrites {
 			self.visit_formal_parameters(&it.params);
-			self.function_body(&it.body, it.expression);
+			self.arrow_function_body(&it.body);
 			return;
 		}
 
-		let mut restids: Vec<Atom<'data>> = Vec::new();
+		let mut restids: Vec<Str<'data>> = Vec::new();
 		let mut location_assigned: bool = false;
 		for param in &it.params.items {
-			self.recurse_binding_pattern(
-				&param.pattern,
-				&mut restids,
-				false,
-				&mut location_assigned,
-			);
+			self.handle_formal_parameter(param, &mut restids, &mut location_assigned);
 		}
 
-		self.function_body(&it.body, it.expression);
-		if let Some(stmt) = &it.body.statements.get(0) {
+		self.arrow_function_body(&it.body);
+		let (first, expression) = match &it.body {
+			ArrowFunctionBody::FunctionBody(body) => (body.statements.first().map(GetSpan::span), false),
+			body => (Some(body.span()), true),
+		};
+		if let Some(span) = first {
 			self.jschanges.add(rewrite!(
-				stmt.span(),
+				span,
 				CleanFunction {
 					restids,
-					expression: it.expression,
+					expression,
 					location_assigned,
 					wrap: false,
 					declare_local_location: false,
@@ -980,7 +1014,7 @@ where
 			return;
 		}
 
-		let mut restids: Vec<Atom<'data>> = Vec::new();
+		let mut restids: Vec<Str<'data>> = Vec::new();
 		let mut location_assigned: bool = false;
 		if let Some(i) = &it.init {
 			if let ForStatementInit::VariableDeclaration(d) = &i {
@@ -1025,7 +1059,8 @@ where
 
 	#[coverage_checked(FunctionBody)]
 	fn visit_function_body(&mut self, it: &FunctionBody<'data>) {
-		self.function_body(it, false);
+		self.tag_function(it.span);
+		walk::walk_function_body(self, it);
 	}
 
 	#[coverage_checked(UnaryExpression)]
@@ -1069,11 +1104,9 @@ where
 		walk::walk_update_expression(self, it);
 	}
 
-	#[coverage_checked(MetaProperty)]
-	fn visit_meta_property(&mut self, it: &MetaProperty<'data>) {
-		if it.meta.name == "import" {
-			self.jschanges.add(rewrite!(it.span, MetaFn));
-		}
+	#[coverage_checked(ImportMeta)]
+	fn visit_import_meta(&mut self, it: &ImportMeta) {
+		self.jschanges.add(rewrite!(it.span, MetaFn));
 	}
 
 	#[coverage_checked(VariableDeclaration)]
@@ -1083,7 +1116,7 @@ where
 			return;
 		}
 
-		let mut restids: Vec<Atom<'data>> = Vec::new();
+		let mut restids: Vec<Str<'data>> = Vec::new();
 		let mut location_assigned: bool = false;
 		self.handle_var_declarator(&it, &mut restids, &mut location_assigned);
 
@@ -1141,7 +1174,7 @@ where
 					self.jschanges.add(rewrite!(
 						it.span,
 						Assignment {
-							name: s.name,
+							name: s.name.into(),
 							rhs: it.right.span(),
 							op: it.operator,
 						}
@@ -1153,7 +1186,7 @@ where
 			}
 			AssignmentTarget::ObjectAssignmentTarget(o) => {
 				if self.flags.destructure_rewrites {
-					let mut restids: Vec<Atom<'data>> = Vec::new();
+					let mut restids: Vec<Str<'data>> = Vec::new();
 					let mut location_assigned: bool = false;
 					self.recurse_object_assignment_target(o, &mut restids, &mut location_assigned);
 
@@ -1170,7 +1203,7 @@ where
 			}
 			AssignmentTarget::ArrayAssignmentTarget(a) => {
 				if self.flags.destructure_rewrites {
-					let mut restids: Vec<Atom<'data>> = Vec::new();
+					let mut restids: Vec<Str<'data>> = Vec::new();
 					let mut location_assigned: bool = false;
 					self.recurse_array_assignment_target(a, &mut restids, &mut location_assigned);
 					if restids.len() > 0 || location_assigned {

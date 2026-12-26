@@ -265,11 +265,11 @@ impl Rewriter {
 			})
 			.parse();
 
-		if parsed.panicked {
+		if parsed.fatal_error {
 			use std::fmt::Write;
 
 			let mut errors = String::new();
-			for error in parsed.errors {
+			for error in parsed.diagnostics {
 				writeln!(errors, "{error}")?;
 			}
 			return Err(RewriterError::OxcPanicked(errors));
@@ -321,7 +321,7 @@ impl Rewriter {
 		} else {
 			let source = changed.source;
 			let mut out =
-				Vec::with_capacity_in(source.len() + prelude_lead.len() + prelude.len(), alloc);
+				Vec::with_capacity_in(source.len() + prelude_lead.len() + prelude.len(), &alloc);
 			out.extend_from_slice(&source[..prelude_at]);
 			out.extend_from_slice(prelude_lead.as_bytes());
 			out.extend_from_slice(prelude.as_bytes());
@@ -332,7 +332,7 @@ impl Rewriter {
 		Ok(RewriteResult {
 			js,
 			sourcemap,
-			errors: parsed.errors,
+			errors: parsed.diagnostics.into_iter().collect(),
 			flags: visitor.flags,
 		})
 	}

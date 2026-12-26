@@ -61,7 +61,7 @@ jobs:
           exit 1
 
       - name: Get artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: frontend
           path: .
@@ -69,10 +69,10 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Upload pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: .
 
       - name: Deploy to github
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

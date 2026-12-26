@@ -118,7 +118,7 @@ impl<'alloc, 'data, T: Transform<'data>> Transformer<'alloc, 'data, T> {
 
 		let mut cursor = 0;
 		let mut offset = 0i32;
-		let mut buffer = Vec::with_capacity_in(js.len() * 2, alloc);
+		let mut buffer = Vec::with_capacity_in(js.len() * 2, &alloc);
 
 		#[cfg(feature = "debug")]
 		let mut debug_vec = std::vec::Vec::new();
@@ -151,11 +151,11 @@ impl<'alloc, 'data, T: Transform<'data>> Transformer<'alloc, 'data, T> {
 		// insert has a 9 byte size, replace has a 13 byte minimum and usually it's like 5 bytes
 		// for the old str added on so use 16 as a really rough estimate
 		let mut map = if build_map {
-			let mut map = Vec::with_capacity_in((self.inner.len() * 16) + 4, alloc);
+			let mut map = Vec::with_capacity_in((self.inner.len() * 16) + 4, &alloc);
 			map.extend_from_slice(&(self.inner.len() as u32).to_le_bytes());
 			map
 		} else {
-			Vec::new_in(alloc)
+			Vec::new_in(&alloc)
 		};
 
 		self.inner.sort();

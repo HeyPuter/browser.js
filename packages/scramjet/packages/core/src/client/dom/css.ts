@@ -343,7 +343,8 @@ export default function (client: ScramjetClient, self: Self) {
 	 * `Intercept` leaves the half an interceptor doesn't declare alone. The
 	 * write then lands on the `cssText` interceptor above, which rewrites it.
 	 */
-	const inlineStyle = (kind: string, declaration: CSSStyleDeclaration) => {
+	// `any`, as lib.dom has a type of its own for each kind of declaration
+	const inlineStyle = (kind: string, declaration: any): any => {
 		let wrapper = client.box.styleDeclarations.get(declaration);
 		if (!wrapper) {
 			wrapper = wrapStyleDeclaration(kind, declaration);
@@ -470,7 +471,7 @@ export default function (client: ScramjetClient, self: Self) {
 
 	client.Intercept(class extends CSSPageRule {
 		@Type("CSSStyleProperties")
-		get style(): CSSStyleDeclaration {
+		get style(): any {
 			return inlineStyle("CSSStyleProperties", super.style);
 		}
 	});
@@ -512,7 +513,7 @@ export default function (client: ScramjetClient, self: Self) {
 		client.Intercept(class extends CSSPositionTryRule {
 			@Type("CSSPositionTryDescriptors")
 			// eslint-disable-next-line scramjet-core/intercept-brand-check -- reads super.style on every path; CSSPositionTryRule is missing from lib.dom
-			get style(): CSSStyleDeclaration {
+			get style(): any {
 				return inlineStyle("CSSPositionTryDescriptors", super.style);
 			}
 		});

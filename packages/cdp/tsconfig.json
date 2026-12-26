@@ -1,9 +1,12 @@
 {
   "compilerOptions": {
     "strict": true,
+    "skipLibCheck": true,
+    "rootDir": "./src",
+    "types": ["*"],
     "outDir": "./dist/cjs",
     "module": "commonjs",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "strictPropertyInitialization": false,
     "removeComments": true,
     "noUnusedLocals": true,

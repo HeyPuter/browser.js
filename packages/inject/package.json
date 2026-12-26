@@ -7,12 +7,12 @@
 	"keywords": [],
 	"author": "",
 	"license": "AGPL-3.0-only",
-	"packageManager": "pnpm@10.12.1",
+	"packageManager": "pnpm@12.31.0",
 	"dependencies": {
 		"@mercuryworkshop/scramjet": "workspace:*",
 		"@mercuryworkshop/libcurl-transport": "catalog:",
 		"@mercuryworkshop/rpc": "workspace:*",
 		"chobitsu": "workspace:*",
-		"html-to-image": "^1.11.13"
+		"html-to-image": "^2.3.0"
 	}
 }

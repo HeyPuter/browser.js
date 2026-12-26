@@ -3,7 +3,8 @@ use std::cmp::Ordering;
 use oxc::{
 	allocator::Allocator,
 	ast::ast::AssignmentOperator,
-	span::{Atom, Span},
+	span::Span,
+	str::Str,
 };
 use transform::{
 	TransformResult, Transformer,
@@ -68,28 +69,28 @@ pub enum JsChangeType<'alloc: 'data, 'data> {
 	WrapPropertyLeft,
 	WrapPropertyRight,
 	RewriteProperty {
-		ident: Atom<'data>,
+		ident: Str<'data>,
 	},
 	RebindProperty {
-		ident: Atom<'data>,
+		ident: Str<'data>,
 		tempvar: bool,
 	},
 	TempVar,
 
 	WrapObjectAssignmentLeft {
-		restids: Vec<Atom<'data>>,
+		restids: Vec<Str<'data>>,
 		location_assigned: bool,
 	},
 
 	/// insert `$scramerr(ident);`
 	ScramErrFn {
-		ident: Atom<'data>,
+		ident: Str<'data>,
 	},
 	/// insert `eval(${cfg.rewritefn}(`
 	EvalRewriteFn,
 	/// insert `: ${cfg.wrapfn}(ident)`
 	ShorthandObj {
-		ident: Atom<'data>,
+		ident: Str<'data>,
 	},
 	/// insert scramtag
 	SourceTag,
@@ -100,7 +101,7 @@ pub enum JsChangeType<'alloc: 'data, 'data> {
 	MetaFn,
 	/// replace span with `((t)=>$scramjet$tryset(${name},"${op}",t)||(${name}${op}t))(`
 	AssignmentLeft {
-		name: Atom<'data>,
+		name: Str<'data>,
 		op: AssignmentOperator,
 	},
 
@@ -154,14 +155,14 @@ pub enum JsChangeType<'alloc: 'data, 'data> {
 	// or
 	// (cfg.cleanrestfn(restids[0]), cfg.cleanrestfn(restids[1]),
 	CleanFunction {
-		restids: Vec<Atom<'data>>,
+		restids: Vec<Str<'data>>,
 		expression: bool,
 		location_assigned: bool,
 		wrap: bool,
 		declare_local_location: bool,
 	},
 	CleanVariableDeclaration {
-		restids: Vec<Atom<'data>>,
+		restids: Vec<Str<'data>>,
 		location_assigned: bool,
 		declare_local_location: bool,
 	},

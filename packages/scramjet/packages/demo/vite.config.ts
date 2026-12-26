@@ -5,15 +5,18 @@ import { controllerPath } from "@mercuryworkshop/scramjet-controller/path";
 export default {
 	plugins: [
 		viteStaticCopy({
-			structured: false,
 			targets: [
 				{
 					src: scramjetPath + "/*",
 					dest: "scramjet",
+					// drop the package's own `<name>/dist`
+					rename: { stripBase: 2 },
 				},
 				{
 					src: controllerPath + "/*",
 					dest: "controller",
+					// drop the package's own `<name>/dist`
+					rename: { stripBase: 2 },
 				},
 			],
 			watch: {

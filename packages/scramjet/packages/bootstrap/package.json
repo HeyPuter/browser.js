@@ -2,7 +2,7 @@
 	"name": "@mercuryworkshop/proxy-bootstrap",
 	"version": "0.0.5",
 	"type": "module",
-	"packageManager": "pnpm@10.12.1",
+	"packageManager": "pnpm@12.31.0",
 	"main": "./dist/bootstrap-server.js",
 	"types": "./dist/types/typesEntry.d.ts",
 	"license": "AGPL-3.0-only",
@@ -14,12 +14,13 @@
 	"dependencies": {
 		"@mercuryworkshop/wisp-js": "catalog:",
 		"@mercuryworkshop/scramjet-controller": "workspace:*",
-		"tar": "^7.5.1"
+		"tar": "^8.2.1"
 	},
 	"devDependencies": {
 		"@mercuryworkshop/epoxy-transport": "catalog:",
 		"@mercuryworkshop/libcurl-transport": "catalog:",
-		"@mercuryworkshop/proxy-transports": "catalog:"
+		"@mercuryworkshop/proxy-transports": "catalog:",
+		"@types/node": "^26.6.12"
 	},
 	"files": [
 		"dist"

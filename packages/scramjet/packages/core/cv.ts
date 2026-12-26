@@ -7,7 +7,7 @@ import {
 } from "../cv/api.ts";
 import { runRspack } from "../cv/rspack.ts";
 
-const WASM_BINDGEN_VERSION = "0.2.105";
+const WASM_BINDGEN_VERSION = "0.2.131";
 
 const rustTools: Requirement[] = [
 	{
@@ -154,7 +154,7 @@ async function buildWasm(ctx: TaskContext) {
 
 	const built = join(
 		rewriter,
-		"target/wasm32-unknown-unknown/release/wasm.wasm",
+		"target/wasm32-unknown-unknown/release/wasm.wasm"
 	);
 	await ctx.sh({
 		cwd: wasmDir,
@@ -163,7 +163,7 @@ async function buildWasm(ctx: TaskContext) {
 	const glue = join(out, "wasm.js");
 	await fs.writeFile(
 		glue,
-		(await fs.readFile(glue, "utf-8")).replaceAll("import.meta.url", '""'),
+		(await fs.readFile(glue, "utf-8")).replaceAll("import.meta.url", '""')
 	);
 
 	const snipped = join(out, "wasm_snipped.wasm");
@@ -245,7 +245,7 @@ export default definePackage(import.meta.dirname, {
 						"scramjet-esmodule",
 						"scramjet-esmodule-bundled",
 					],
-					{ mode: "production", log: ctx.log },
+					{ mode: "production", log: ctx.log }
 				),
 		},
 		test: {

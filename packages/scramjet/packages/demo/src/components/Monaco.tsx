@@ -1,6 +1,6 @@
 import { css, type Component } from "dreamland/core";
-import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
-import "monaco-editor/esm/vs/editor/editor.main.js";
+import * as monaco from "monaco-editor/editor/editor.api.js";
+import "monaco-editor/editor/editor.main.js";
 
 if (!(globalThis as any).MonacoEnvironment) {
 	(globalThis as any).MonacoEnvironment = {

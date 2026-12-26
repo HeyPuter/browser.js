@@ -44,7 +44,7 @@ export function getStorageKeyForFrame(): Storage.GetStorageKeyForFrameResponse {
   }
 }
 
-export function getSharedStorageMetadata(): Storage.GetSharedStorageMetadataResponse {
+export function getSharedStorageMetadata() {
   return {
     metadata: {
       creationTime: 0,

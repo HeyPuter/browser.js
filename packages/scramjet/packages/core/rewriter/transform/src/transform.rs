@@ -1,7 +1,8 @@
 use oxc::{
 	allocator::{Allocator, Vec},
 	ast::ast::AssignmentOperator,
-	span::{Atom, Span},
+	span::Span,
+	str::Str,
 };
 use smallvec::SmallVec;
 
@@ -46,8 +47,8 @@ impl<'a> From<&'a String> for TransformElement<'a> {
 	}
 }
 
-impl<'a> From<Atom<'a>> for TransformElement<'a> {
-	fn from(value: Atom<'a>) -> Self {
+impl<'a> From<Str<'a>> for TransformElement<'a> {
+	fn from(value: Str<'a>) -> Self {
 		Self::Str(value.as_str())
 	}
 }
@@ -64,7 +65,7 @@ impl From<u32> for TransformElement<'static> {
 	}
 }
 
-pub type TransformElements<'a> = SmallVec<[TransformElement<'a>; 8]>;
+pub type TransformElements<'a> = SmallVec<TransformElement<'a>, 8>;
 
 pub enum TransformType {
 	Insert,
@@ -108,7 +109,7 @@ impl<'a> TransformLL<'a> {
 		len
 	}
 	pub fn to_string(&self, itoa: &mut itoa::Buffer, alloc: &Allocator) -> String {
-		let mut vec = Vec::new_in(alloc);
+		let mut vec = Vec::new_in(&alloc);
 		self.apply(itoa, &mut vec);
 		std::str::from_utf8(&vec).unwrap().to_string()
 	}

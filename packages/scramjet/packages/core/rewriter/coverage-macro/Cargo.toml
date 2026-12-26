@@ -10,6 +10,6 @@ workspace = true
 proc-macro = true
 
 [dependencies]
-syn = { version = "2", features = ["full", "extra-traits", "visit"] }
+syn = { version = "3", features = ["full", "extra-traits", "visit"] }
 quote = "1"
 proc-macro2 = "1"

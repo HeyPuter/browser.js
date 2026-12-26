@@ -1,5 +1,7 @@
 {
 	"compilerOptions": {
+		"strict": false,
+		"types": ["*"],
 		"target": "esnext",
 		"module": "esnext",
 		"rootDir": "./src",

@@ -1,5 +1,13 @@
-ignoredBuiltDependencies:
-  - bufferutil
+allowBuilds:
+  bufferutil: false
+  core-js: false
+  esbuild: false
+
+overrides:
+  htmlparser2: 12.0.0
+
+patchedDependencies:
+  htmlparser2@12.0.0: packages/scramjet/patches/htmlparser2@12.0.0.patch
 
 packages:
   - "packages/chrome"
@@ -19,8 +27,8 @@ packages:
   - "packages/scramjet/packages/runway"
 
 catalog:
-  "@mercuryworkshop/wisp-js": 0.4.1
+  "@mercuryworkshop/wisp-js": 0.5.4
   "@mercuryworkshop/proxy-transports": 1.0.2
-  "@mercuryworkshop/libcurl-transport": 2.0.5
-  "@mercuryworkshop/epoxy-transport": 3.0.1
+  "@mercuryworkshop/libcurl-transport": 2.0.6
+  "@mercuryworkshop/epoxy-transport": 3.0.2
   htmlparser2: ^12.0.0

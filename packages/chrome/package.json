@@ -5,12 +5,12 @@
 	"license": "AGPL-3.0-only",
 	"type": "module",
 	"devDependencies": {
-		"@mercuryworkshop/epoxy-tls": "3.0.0-alpha.1",
-		"typescript": "~5.9.3",
-		"vite": "^7.1.12"
+		"@mercuryworkshop/epoxy-tls": "3.0.0-alpha.5",
+		"typescript": "~6.0.3",
+		"vite": "^8.4.6"
 	},
 	"dependencies": {
-		"@heyputer/puter.js": "^2.1.2",
+		"@heyputer/puter.js": "^2.6.5",
 		"@iconify/types": "^2.0.0",
 		"@ktibow/iconset-ion": "^8.0.13",
 		"@ktibow/iconset-material-symbols": "^0.0.1764827375",
@@ -19,15 +19,15 @@
 		"@mercuryworkshop/proxy-transports": "catalog:",
 		"@mercuryworkshop/rpc": "workspace:*",
 		"@mercuryworkshop/scramjet": "workspace:*",
-		"devtools-protocol": "^0.0.1339468",
-		"domhandler": "^5.0.3",
+		"devtools-protocol": "^0.0.1781925",
+		"domhandler": "^6.0.1",
 		"dreamland": "workspace:dreamland",
-		"html-to-image": "^1.11.13",
+		"html-to-image": "^2.3.0",
 		"html2canvas": "^1.4.1",
 		"htmlparser2": "catalog:",
-		"monaco-editor": "^0.54.0",
-		"tldts": "^7.0.11",
-		"vite-plugin-singlefile": "^2.3.0",
-		"vite-plugin-static-copy": "^3.1.0"
+		"monaco-editor": "^0.58.0",
+		"tldts": "^7.6.10",
+		"vite-plugin-singlefile": "^2.3.4",
+		"vite-plugin-static-copy": "^4.1.1"
 	}
 }

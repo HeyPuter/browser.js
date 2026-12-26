@@ -319,7 +319,7 @@ export type FakeWebSocketState = {
 	 * on answering OPEN, and a second `close()` or a `send()` went through to a
 	 * socket the page had already closed.
 	 */
-	readyState: number;
+	readyState: WebSocket["readyState"];
 	/**
 	 * `close()` ran during CONNECTING, which fails the connection. The page
 	 * has already been told so; the transport, which cannot be stopped mid
@@ -558,7 +558,7 @@ export default function (client: ScramjetClient, self: Self) {
 		}
 
 		@Type("unsigned short")
-		get readyState() {
+		get readyState(): WebSocket["readyState"] {
 			const ws = socketmap.get(this);
 			if (!ws) return super.readyState;
 
