@@ -19,6 +19,24 @@ export type TabServiceState = {
 	closedTabs?: ClosedTab[];
 };
 
+/**
+ * The session as saved with "clear history on exit": the open tabs, without
+ * where they have been or which ones were closed.
+ */
+function withoutHistory(data: TabServiceState): TabServiceState {
+	return {
+		...data,
+		tabs: data.tabs.map((tab) => {
+			const { index, states } = tab.history;
+			return {
+				...tab,
+				history: { index: 0, states: states.slice(index, index + 1) },
+			};
+		}),
+		closedTabs: [],
+	};
+}
+
 export class TabsService extends Service {
 	tabs: Tab[] = [];
 	activetab: Tab;
@@ -26,6 +44,8 @@ export class TabsService extends Service {
 
 	constructor(data: TabServiceState | null) {
 		super();
+		if (data && settingsService.settings.clearHistoryOnExit)
+			data = withoutHistory(data);
 		const restoreSession = settingsService.settings.startupPage !== "new-tab";
 		for (const saved of data?.tabs ?? []) {
 			if (!restoreSession && !saved.pinned) continue;
@@ -59,6 +79,9 @@ export class TabsService extends Service {
 		use(this.activetab)
 			.constrain(this)
 			.listen(() => this.markDirty());
+		use(settingsService.settings.clearHistoryOnExit)
+			.constrain(this)
+			.listen(() => this.markDirty());
 
 		if (puterBranding) {
 			if (
@@ -80,11 +103,14 @@ export class TabsService extends Service {
 	}
 
 	save(): TabServiceState {
-		return {
+		const data = {
 			tabs: this.tabs.map((tab) => tab.serialize()),
 			activetab: this.activetab.id,
 			closedTabs: this.closedTabs,
 		};
+		return settingsService.settings.clearHistoryOnExit
+			? withoutHistory(data)
+			: data;
 	}
 	static deserialize(data: TabServiceState): TabsService {
 		return new TabsService(data);

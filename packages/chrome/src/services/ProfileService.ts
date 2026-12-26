@@ -107,9 +107,26 @@ export class ProfileService extends Service {
 		this.globalhistory = this.globalhistory.filter((item) => item !== entry);
 	}
 
-	clearHistory() {
-		for (const entry of this.globalhistory) this.disown(entry);
-		this.globalhistory = [];
+	/** How many entries `clearHistory` would remove. */
+	countHistory(since = 0): number {
+		return this.globalhistory.filter((entry) => entry.timestamp >= since)
+			.length;
+	}
+
+	/** Clear history visited at or after `since`, or all of it. */
+	clearHistory(since = 0) {
+		const kept: HistoryState[] = [];
+		for (const entry of this.globalhistory) {
+			if (entry.timestamp < since) kept.push(entry);
+			else this.disown(entry);
+		}
+		this.globalhistory = kept;
+	}
+
+	/** Clear cookies created at or after `since`, or all of them. */
+	clearCookies(since = 0) {
+		this.cookieJar.clearSince(since);
+		this.markDirty();
 	}
 
 	serialize(): ProfileServiceState {

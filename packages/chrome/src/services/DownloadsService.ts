@@ -9,7 +9,8 @@ import {
 	animateDownloadFly,
 	showDownloadsPopup,
 } from "../components/Omnibar/Omnibar";
-import { StatefulClass } from "../util/StatefulClass";
+import { settingsService } from "..";
+import { Service } from "./Service";
 
 export type DownloadEntry = {
 	url: string;
@@ -26,10 +27,57 @@ export type DownloadEntry = {
 	pause?: Delegate<void>;
 };
 
-export class DownloadsService extends StatefulClass {
+export type SerializedDownloadEntry = Pick<
+	DownloadEntry,
+	"url" | "filename" | "timestamp" | "size" | "id" | "cancelled"
+>;
+
+export type DownloadsServiceState = {
+	downloads: SerializedDownloadEntry[];
+};
+
+const serializeEntry = (entry: DownloadEntry): SerializedDownloadEntry => ({
+	// a data: URL holds the whole file, which is not history's to keep
+	url: entry.url.startsWith("data:") ? "data:," : entry.url,
+	filename: entry.filename,
+	timestamp: entry.timestamp,
+	size: entry.size,
+	id: entry.id,
+	// one still running cannot be resumed by whoever loads this
+	cancelled: entry.cancelled || entry.progress !== undefined,
+});
+
+const isClearable = (entry: DownloadEntry, since: number) =>
+	entry.timestamp >= since && entry.progress === undefined;
+
+export class DownloadsService extends Service {
+	/** Downloads started since the browser opened. */
 	sessionDownloadHistory: Stateful<DownloadEntry>[] = [];
+	/** Those and the ones saved from earlier sessions, newest first. */
 	globalDownloadHistory: Stateful<DownloadEntry>[] = [];
 	current: Stateful<DownloadEntry> | null = null;
+
+	constructor(data: DownloadsServiceState | null) {
+		super();
+		if (data && !settingsService.settings.clearHistoryOnExit)
+			this.globalDownloadHistory = data.downloads.map((entry) =>
+				createState<DownloadEntry>({ ...entry })
+			);
+		use(this.globalDownloadHistory)
+			.constrain(this)
+			.listen(() => this.markDirty());
+		use(settingsService.settings.clearHistoryOnExit)
+			.constrain(this)
+			.listen(() => this.markDirty());
+	}
+
+	save(): DownloadsServiceState {
+		return {
+			downloads: settingsService.settings.clearHistoryOnExit
+				? []
+				: this.globalDownloadHistory.map(serializeEntry),
+		};
+	}
 
 	async startDownload(download: RawDownload): Promise<Stateful<DownloadEntry>> {
 		let downloaded = 0;
@@ -112,12 +160,30 @@ export class DownloadsService extends StatefulClass {
 		entry.progress = undefined;
 		entry.progressbytes = undefined;
 		entry.paused = false;
+		// it is saved as cancelled until it finishes
+		this.markDirty();
 		showDownloadsPopup();
 		setTimeout(() => {
 			this.current = null;
 		}, 1000);
 
 		return entry;
+	}
+
+	/** How many downloads `clearHistory` would forget. */
+	countHistory(since = 0): number {
+		return this.globalDownloadHistory.filter((e) => isClearable(e, since))
+			.length;
+	}
+
+	/**
+	 * Forget downloads started at or after `since`, or all of them. Ones still
+	 * running stay listed, so they can be paused or cancelled.
+	 */
+	clearHistory(since = 0): void {
+		const keep = (entry: DownloadEntry) => !isClearable(entry, since);
+		this.globalDownloadHistory = this.globalDownloadHistory.filter(keep);
+		this.sessionDownloadHistory = this.sessionDownloadHistory.filter(keep);
 	}
 
 	pauseDownload(): void {

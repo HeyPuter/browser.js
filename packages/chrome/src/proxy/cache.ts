@@ -491,6 +491,29 @@ export class HttpCachePlugin extends Plugin {
 		});
 	}
 
+	/** When each entry was stored (ms since epoch). */
+	async storedTimes(): Promise<number[]> {
+		const cache = await this.openCache();
+		return Promise.all(
+			(await cache.keys()).map(async (key) => {
+				const stored = await cache.match(key);
+				return Number(stored?.headers.get(STORED_AT_HEADER)) || 0;
+			})
+		);
+	}
+
+	/** Drop the entries stored at or after `since` (ms since epoch). */
+	async clearSince(since: number): Promise<void> {
+		const cache = await this.openCache();
+		await Promise.all(
+			(await cache.keys()).map(async (key) => {
+				const stored = await cache.match(key);
+				const storedAt = Number(stored?.headers.get(STORED_AT_HEADER));
+				if (storedAt >= since) await cache.delete(key);
+			})
+		);
+	}
+
 	/**
 	 * Drop every entry in the HTTP cache. Returns whether the underlying
 	 * Cache existed and was deleted.

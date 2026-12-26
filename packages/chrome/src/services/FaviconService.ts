@@ -51,8 +51,14 @@ export class FaviconService extends Service {
 		};
 	}
 
-	clearCache() {
-		this.faviconCache = [];
+	/** How many favicons `clearCache` would remove. */
+	countCache(since = 0): number {
+		return this.faviconCache.filter((e) => e.timestamp >= since).length;
+	}
+
+	/** Clear favicons fetched at or after `since`, or all of them. */
+	clearCache(since = 0) {
+		this.faviconCache = this.faviconCache.filter((e) => e.timestamp < since);
 		this.markDirty();
 	}
 

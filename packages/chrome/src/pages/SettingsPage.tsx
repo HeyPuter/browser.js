@@ -4,6 +4,7 @@ import { versionInfo } from "@mercuryworkshop/scramjet/bundled";
 import { Icon } from "@components/Icon";
 import { Checkbox } from "@components/Checkbox";
 import { Button } from "@components/Button";
+import { ClearDataDialog } from "@components/ClearDataDialog";
 import { Input } from "@components/Input";
 import { AVAILABLE_SEARCH_ENGINES } from "@components/Omnibar/suggestions";
 import { THEMES, getTheme, type ThemeDefinition } from "../themes";
@@ -26,15 +27,13 @@ import {
 	iconRefresh,
 	type IconDescription,
 } from "../icons";
-import { faviconService, profileService, settingsService } from "..";
+import { settingsService } from "..";
 import {
 	INTERNAL_URL_PROTOCOL,
 	COMPANY_FULLNAME,
 	SOURCE_LOCATION,
 	PRODUCT_FULLNAME,
 } from "../consts";
-import { clearScriptRewrites } from "@mercuryworkshop/scramjet/bundled-wasm";
-import { controllers, httpCache } from "../proxy/Controller";
 import { browserIcon } from "../assets/icon";
 
 function ThemePreview(this: FC<{ theme: (typeof THEMES)[number] }>) {
@@ -1377,23 +1376,9 @@ export function SettingsPage(
 												</label>
 											</div>
 											<br />
-											{/* TODO: add a modal to select time range and data types */}
 											<Button
 												on:click={() => {
-													if (
-														confirm(
-															"Are you sure you want to clear your browsing data? This action cannot be undone."
-														)
-													) {
-														profileService.clearHistory();
-														profileService.cookieJar.clear();
-														httpCache.bust();
-														clearScriptRewrites(
-															controllers.map((c) => c.fetchHandler)
-														).catch(console.error);
-														faviconService.clearCache();
-														// window.location.reload();
-													}
+													<ClearDataDialog />;
 												}}
 												variant="primary"
 											>
