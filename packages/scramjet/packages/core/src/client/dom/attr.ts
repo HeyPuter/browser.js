@@ -20,12 +20,12 @@
 
 import { ScramjetClient } from "@client/index";
 import { Arguments, Returns, Type } from "@client/webidl";
+import { nullNamespace } from "@client/attributes";
 import {
 	isInternalAttribute,
 	mirrorAttributeName,
 	mirroredAttributeName,
-	nullNamespace,
-} from "@client/attributes";
+} from "@/shared/attributeNames";
 import {
 	Number,
 	Number_isInteger,

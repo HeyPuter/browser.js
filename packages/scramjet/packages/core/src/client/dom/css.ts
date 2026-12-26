@@ -1,4 +1,14 @@
-import { cssMayHoldUrl, rewriteCss, unrewriteCss } from "@rewriters/css";
+import {
+	cssMayHoldUrl,
+	rewriteCss,
+	rewriteCssValue,
+	unrewriteCss,
+	unrewriteCssValue,
+} from "@rewriters/css";
+import {
+	rewriteAttributeSelectors,
+	unrewriteAttributeSelectors,
+} from "@/shared/selectors";
 import { ScramjetClient } from "@client/index";
 import {
 	Object_getOwnPropertyDescriptor,
@@ -14,11 +24,18 @@ import {
 	drain,
 } from "@/shared/snapshot";
 import { Arguments, Returns, Type, idlDOMString } from "@client/webidl";
-import { mirrorAttributeName } from "@client/attributes";
+import { mirrorAttributeName } from "@/shared/attributeNames";
 
 export default function (client: ScramjetClient, self: Self) {
-	const rewrite = (css: string) => rewriteCss(css, client.context, client.meta);
-	const unrewrite = (css: string) => unrewriteCss(css, client.context);
+	const rewrite = (css: string) =>
+		rewriteCssValue(css, client.context, client.meta);
+	const unrewrite = (css: string) => unrewriteCssValue(css, client.context);
+	// for text that can hold a rule, and so a selector
+	const rewriteRules = (css: string) =>
+		rewriteCss(css, client.context, client.meta);
+	const unrewriteRules = (css: string) => unrewriteCss(css, client.context);
+	const rewriteSelector = (selector: string) =>
+		rewriteAttributeSelectors(selector) ?? selector;
 	const attrs = client.attributes;
 	const STYLE_MIRROR = mirrorAttributeName("style");
 
@@ -123,14 +140,13 @@ export default function (client: ScramjetClient, self: Self) {
 		@Arguments("CSSOMString", "optional unsigned long index = 0")
 		@Returns("unsigned long")
 		insertRule(rule: string, index?: number): number {
-			return super.insertRule(rewrite(rule), index);
+			return super.insertRule(rewriteRules(rule), index);
 		}
 
 		/**
 		 * Blink's legacy alias for `insertRule`, spelled as a whole rule split
-		 * in two. `style` is a declaration block body and carries `url()` just
-		 * as `insertRule`'s does, so it needs the same rewrite - without this
-		 * it was the one way left to get an unrewritten URL into a stylesheet.
+		 * in two. `style` is a declaration block body and carries `url()` and
+		 * nested rules just as `insertRule`'s does, so it needs the same rewrite.
 		 * Absent on an engine that does not have it, which `Intercept` skips.
 		 */
 		@Arguments(
@@ -140,28 +156,60 @@ export default function (client: ScramjetClient, self: Self) {
 		)
 		@Returns("long")
 		addRule(selector?: string, style?: string, index?: number): number {
-			return super.addRule(selector, style ? rewrite(style) : style, index);
+			return super.addRule(
+				selector ? rewriteSelector(selector) : selector,
+				style ? rewriteRules(style) : style,
+				index
+			);
 		}
 
 		@Arguments("USVString")
 		@Returns("Promise<CSSStyleSheet>")
 		async replace(text: string): Promise<CSSStyleSheet> {
-			return super.replace(rewrite(text));
+			return super.replace(rewriteRules(text));
 		}
 
 		@Arguments("USVString")
 		@Returns("undefined")
 		replaceSync(text: string): void {
-			super.replaceSync(rewrite(text));
+			super.replaceSync(rewriteRules(text));
 		}
 	});
 
 	client.Intercept(class extends CSSRule {
 		@Type("CSSOMString")
 		get cssText(): string {
-			return unrewrite(super.cssText);
+			return unrewriteRules(super.cssText);
 		}
 	});
+
+	// https://drafts.csswg.org/cssom/#the-cssgroupingrule-interface
+	client.Intercept(class extends CSSGroupingRule {
+		@Arguments("CSSOMString", "optional unsigned long index = 0")
+		@Returns("unsigned long")
+		insertRule(rule: string, index?: number): number {
+			return super.insertRule(rewriteRules(rule), index);
+		}
+	});
+
+	if ("CSSScopeRule" in self) {
+		// https://drafts.csswg.org/css-cascade-6/#the-cssscoperule-interface
+		client.Intercept(class extends CSSScopeRule {
+			@Type("CSSOMString?")
+			get start(): string | null {
+				const start = super.start;
+
+				return start === null ? start : unrewriteAttributeSelectors(start);
+			}
+
+			@Type("CSSOMString?")
+			get end(): string | null {
+				const end = super.end;
+
+				return end === null ? end : unrewriteAttributeSelectors(end);
+			}
+		});
+	}
 
 	// https://drafts.css-houdini.org/css-typed-om-1/#cssstylevalue
 	if ("CSSStyleValue" in self) {
@@ -461,7 +509,27 @@ export default function (client: ScramjetClient, self: Self) {
 		});
 	}
 
+	// https://drafts.csswg.org/cssom/#the-cssstylerule-interface
 	client.Intercept(class extends CSSStyleRule {
+		@Type("CSSOMString")
+		get selectorText(): string {
+			return unrewriteAttributeSelectors(super.selectorText);
+		}
+
+		@Type("CSSOMString")
+		set selectorText(value: string) {
+			super.selectorText = rewriteSelector(value);
+		}
+
+		// Blink has CSSStyleRule extend CSSRule, with an `insertRule` of its
+		// own; where it extends CSSGroupingRule, that one's interceptor does
+		// this and `Intercept` skips this one
+		@Arguments("CSSOMString", "optional unsigned long index = 0")
+		@Returns("unsigned long")
+		insertRule(rule: string, index?: number): number {
+			return super.insertRule(rewriteRules(rule), index);
+		}
+
 		@Type("CSSStyleProperties")
 		get style(): CSSStyleDeclaration {
 			return inlineStyle("CSSStyleProperties", super.style);

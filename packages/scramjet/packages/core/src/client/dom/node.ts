@@ -10,7 +10,7 @@
 
 import { ScramjetClient } from "@client/index";
 import { Arguments, Returns, Type } from "@client/webidl";
-import { mirroredAttributeName } from "@client/attributes";
+import { mirroredAttributeName } from "@/shared/attributeNames";
 import {
 	Object_hasOwn,
 	String,

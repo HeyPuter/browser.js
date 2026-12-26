@@ -18,7 +18,7 @@ import { Arguments, Returns, Type } from "@client/webidl";
 import { nodeClient, trustedString } from "@client/trustedtypes";
 import { rewriteHtml, unrewriteHtml } from "@rewriters/html";
 import { ForeignContext, fragmentNeedsRewrite } from "@/shared/rewriters/html";
-import { mirroredAttributeName } from "@client/attributes";
+import { mirroredAttributeName } from "@/shared/attributeNames";
 import { Array_indexOf, String, String_toLowerCase } from "@/shared/snapshot";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";

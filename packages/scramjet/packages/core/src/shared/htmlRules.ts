@@ -1,4 +1,4 @@
-import { rewriteCss } from "@rewriters/css";
+import { rewriteCssValue } from "@rewriters/css";
 import { rewriteHtml, rewriteSrcset } from "@rewriters/html";
 import {
 	frozenBaseUrl,
@@ -253,7 +253,7 @@ export const htmlRules: {
 		srcdoc: ["iframe"],
 	},
 	{
-		fn: (value, context, meta) => rewriteCss(value, context, meta),
+		fn: (value, context, meta) => rewriteCssValue(value, context, meta),
 		style: "*",
 	},
 	{

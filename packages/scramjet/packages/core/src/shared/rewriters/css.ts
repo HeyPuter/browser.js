@@ -5,9 +5,85 @@ import {
 	unrewriteUrl,
 } from "@rewriters/url";
 import { ScramjetContext } from "@/shared";
-import { RegExp_exec, String } from "@/shared/snapshot";
+import {
+	rewriteAttributeSelectors,
+	unrewriteAttributeSelectors,
+} from "@/shared/selectors";
+import {
+	RegExp_exec,
+	String,
+	String_endsWith,
+	String_indexOf,
+	String_replace,
+	String_substring,
+} from "@/shared/snapshot";
 
+/**
+ * A stylesheet's text up to and including the next `{`, `}` or `;`, or its
+ * end. Strings, comments, unquoted `url()`s and escapes are taken whole, so
+ * one of those inside them ends nothing. Every alternative can stop anywhere,
+ * so this never backtracks.
+ */
+const statements =
+	/(?:"(?:\\[^]|[^"\\\n\r\f]+)*"?|'(?:\\[^]|[^'\\\n\r\f]+)*'?|\/\*[^]*?(?:\*\/|$)|url\((?!\s*["'])(?:\\[^]|[^)\\]+)*\)?|\\[^]?|[^{};"'/\\u]+|[/u])*(?:[{};]|$)/gi;
+
+/**
+ * The start of a block that has no selector before its `{`: an at-rule other
+ * than `@scope`, or a custom property. `[content]` there is a grid line name,
+ * as in `@supports (grid-template-columns: [content] 1fr)`. (A selector in
+ * `@supports selector()` is only parsed, so it needs no rewrite.)
+ */
+const notSelector = /^(?:\s|\/\*[^]*?\*\/)*(?:@(?!scope\b)|--)/i;
+
+/**
+ * Rewrite a stylesheet, or any part of one that can hold a whole rule: its
+ * URLs, and its attribute selectors, which have to match what the page wrote
+ * and not what the document holds. For a declaration or a value, see
+ * {@link rewriteCssValue}.
+ */
 export function rewriteCss(
+	css: string,
+	context: ScramjetContext,
+	meta: URLMeta
+) {
+	css = String(css);
+	if (String_indexOf(css, "[") === -1) {
+		return rewriteCssValue(css, context, meta);
+	}
+
+	// `url(` in a selector is text to match, never a URL to load, so the URLs
+	// are those of the text between one selector and the next
+	let out = "";
+	let last = 0;
+	String_replace(css, statements, (statement: string, start: number) => {
+		if (
+			String_endsWith(statement, "{") &&
+			String_indexOf(statement, "[") !== -1 &&
+			RegExp_exec(notSelector, statement) === null
+		) {
+			out +=
+				rewriteCssValue(String_substring(css, last, start), context, meta) +
+				(rewriteAttributeSelectors(statement) ?? statement);
+			last = start + statement.length;
+		}
+
+		return "";
+	});
+
+	return out + rewriteCssValue(String_substring(css, last), context, meta);
+}
+
+/** What the page wrote, from {@link rewriteCss}'s output or CSSOM's serialization of it. */
+export function unrewriteCss(css: string, context: ScramjetContext) {
+	return unrewriteCssValue(unrewriteAttributeSelectors(String(css)), context);
+}
+
+/**
+ * Rewrite the URLs in a property's value or a list of declarations. Neither
+ * holds a selector, and an animation writes one every frame, so nothing here
+ * looks for any.
+ */
+export function rewriteCssValue(
 	css: string,
 	context: ScramjetContext,
 	meta: URLMeta
@@ -15,7 +91,8 @@ export function rewriteCss(
 	return handleCss("rewrite", css, context, meta);
 }
 
-export function unrewriteCss(css: string, context: ScramjetContext) {
+/** The inverse of {@link rewriteCssValue}. */
+export function unrewriteCssValue(css: string, context: ScramjetContext) {
 	return handleCss("unrewrite", css, context);
 }
 

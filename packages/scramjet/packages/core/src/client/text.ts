@@ -33,7 +33,8 @@
  */
 
 import type { ScramjetClient } from "@client/index";
-import { HTML_NAMESPACE, SCRIPT_SOURCE_ATTRIBUTE } from "@client/attributes";
+import { HTML_NAMESPACE } from "@client/attributes";
+import { SCRIPT_SOURCE_ATTRIBUTE } from "@/shared/attributeNames";
 import {
 	getScriptBlockTypeString,
 	isModuleScriptType,

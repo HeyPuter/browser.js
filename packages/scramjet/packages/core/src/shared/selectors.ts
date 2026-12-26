@@ -1,24 +1,34 @@
 /**
- * Attribute selectors over the page-visible DOM.
+ * Attribute selectors over the page-visible DOM, for `querySelector` and its
+ * kin and for the selectors in a stylesheet (`rewriters/css.ts`).
  *
  * A page cannot see `scramjet-attr-*`. Attribute selectors for rewritten
  * attributes instead match the author's value in the mirror, while ordinary
  * attributes keep native matching. This works inside selector lists and
  * functional pseudo-classes because each attribute selector is replaced in
- * place. Stylesheet selectors are outside this DOM API layer.
+ * place. A stylesheet's selectors can be read back, so the replacement has an
+ * inverse, {@link unrewriteAttributeSelectors}.
  *
  * https://drafts.csswg.org/selectors/#attribute-selectors
  */
 
-import { isInternalAttribute, mirrorAttributeName } from "@client/attributes";
+import {
+	MIRROR_PREFIX,
+	isInternalAttribute,
+	mirrorAttributeName,
+} from "@/shared/attributeNames";
 import {
 	Array_indexOf,
 	Number_parseInt,
+	RegExp_exec,
 	String_charCodeAt,
 	String_fromCodePoint,
+	String_indexOf,
+	String_replace,
 	String_startsWith,
 	String_substring,
 	String_toLowerCase,
+	_RegExp,
 } from "@/shared/snapshot";
 
 /** A simple selector that matches no element, valid anywhere `[attr]` is. */
@@ -52,6 +62,30 @@ function canHaveMirror(name: string): boolean {
 		Array_indexOf(MIRRORED_NAMES, name) !== -1 || String_startsWith(name, "on")
 	);
 }
+
+// Pieces of the two expressions below, as regex source.
+const ESCAPE = /\\[^]/.source;
+const QUOTED = /"(?:\\[^]|[^"\\])*"|'(?:\\[^]|[^'\\])*'/.source;
+/** An attribute selector from anywhere inside it to its `]`. */
+const TO_BRACKET = `(?:${QUOTED}|${ESCAPE}|${/[^\]"'\\]/.source})*\\]`;
+
+/**
+ * What follows the name in an attribute selector that has a value and no
+ * case-sensitivity flag.
+ */
+const VALUE_WITHOUT_FLAG = new _RegExp(
+	`^\\s*[~|^$*]?=\\s*(?:${QUOTED}|(?:${ESCAPE}|${/[^\s"'\\]/.source})+)\\s*$`
+);
+
+/**
+ * What {@link rewriteAttributeSelectors} puts in place of an attribute
+ * selector, as we write it and as CSSOM serializes it, capturing the original.
+ */
+const REPLACED = new _RegExp(
+	`:not\\(:where\\(:not\\((\\[${TO_BRACKET}):not\\(\\[${MIRROR_PREFIX}[\\w-]+\\]\\)\\)\\)` +
+		`:not\\(\\[\\s*${MIRROR_PREFIX}${TO_BRACKET}\\)\\)`,
+	"g"
+);
 
 function isHex(c: number): boolean {
 	return (
@@ -189,6 +223,13 @@ export function rewriteAttributeSelectors(selector: string): string | null {
 			quote = c;
 			continue;
 		}
+		// a comment: an apostrophe in one opens no string
+		if (c === 0x2f && String_charCodeAt(selector, i + 1) === 0x2a) {
+			const close = String_indexOf(selector, "*/", i + 2);
+			if (close === -1) break;
+			i = close + 1;
+			continue;
+		}
 		if (c !== 0x5b) continue;
 
 		const end = closingBracket(selector, i);
@@ -204,23 +245,41 @@ export function rewriteAttributeSelectors(selector: string): string | null {
 			out += String_substring(selector, last, i) + NEVER;
 			last = stop;
 			changed = true;
-		} else if (!attribute.namespaced) {
+		} else if (!attribute.namespaced && end !== -1) {
 			const name = String_toLowerCase(attribute.name);
 			if (canHaveMirror(name)) {
 				const mirrorName = mirrorAttributeName(name);
 				const original = String_substring(selector, i, stop);
+				const rest = String_substring(body, attribute.end);
+				// `target` is the one mirrored name whose value HTML has selectors
+				// match ASCII case-insensitively; under the mirror's name the
+				// browser would not.
+				// https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors
+				const flag =
+					name === "target" && RegExp_exec(VALUE_WITHOUT_FLAG, rest)
+						? " i"
+						: "";
 				const mirror =
 					"[" +
 					String_substring(body, 0, attribute.start) +
 					mirrorName +
-					String_substring(body, attribute.end) +
+					rest +
+					flag +
 					"]";
 				// An attribute selector tests the value visible to the page. If a
 				// mirror exists, the live attribute is hidden by that mirror's value.
 				// https://drafts.csswg.org/selectors/#attribute-selectors
+				//
+				// That is `:is(original:not([mirror]), mirror)`, spelled as "not
+				// neither" for what `:is()` would change in a stylesheet. It is
+				// forgiving, so an invalid `[href^=]` would no longer invalidate
+				// its rule, where the mirror's `:not()` still does. And the
+				// `:where()` leaves the mirror alone to count towards specificity,
+				// one attribute as the author wrote.
+				// https://drafts.csswg.org/selectors/#specificity-rules
 				out +=
 					String_substring(selector, last, i) +
-					`:is(${original}:not([${mirrorName}]),${mirror})`;
+					`:not(:where(:not(${original}:not([${mirrorName}]))):not(${mirror}))`;
 				last = stop;
 				changed = true;
 			}
@@ -231,4 +290,9 @@ export function rewriteAttributeSelectors(selector: string): string | null {
 	if (!changed) return null;
 
 	return out + String_substring(selector, last);
+}
+
+/** `text` with every selector {@link rewriteAttributeSelectors} replaced put back. */
+export function unrewriteAttributeSelectors(text: string): string {
+	return String_replace(text, REPLACED, "$1");
 }
