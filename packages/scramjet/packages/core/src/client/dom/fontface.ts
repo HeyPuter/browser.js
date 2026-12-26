@@ -1,4 +1,4 @@
-import { rewriteCss } from "@rewriters/css";
+import { rewriteCssValue } from "@rewriters/css";
 import { ScramjetClient } from "@client/index";
 import { Constructor, idlDOMString, idlIsBufferSource } from "@client/webidl";
 
@@ -19,7 +19,7 @@ export default function (client: ScramjetClient, _self: Self) {
 				family,
 				idlIsBufferSource(source)
 					? (source as BufferSource)
-					: rewriteCss(idlDOMString(source), client.context, client.meta),
+					: rewriteCssValue(idlDOMString(source), client.context, client.meta),
 				descriptors
 			);
 		}

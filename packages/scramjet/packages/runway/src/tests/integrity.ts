@@ -817,7 +817,6 @@ export default [
 	}),
 
 	sriTest({
-		// selectors in a stylesheet match the live DOM
 		name: "integrity-css-selectors",
 		head: `
 			<style>
@@ -841,14 +840,14 @@ export default [
 	sriTest({
 		// a fetch preload's body is not rewritten, so its digest is handed to the
 		// browser as it is - whichever order rel, as and integrity are set in -
-		// and every other link's is blanked. A selector in a stylesheet sees
-		// the live attribute, which nothing else the page can reach does
+		// and every other link's is blanked. `[*|integrity]` in a stylesheet
+		// is matched against the live attribute, which is how this sees it
 		name: "integrity-fetch-preload-digest",
 		scramjetOnly: true,
 		head: `
 			<style>
-				link[integrity="sha256-q"] { display: block; width: 5px; }
-				link[integrity=""] { display: block; width: 1px; }
+				link[*|integrity="sha256-q"] { display: block; width: 5px; }
+				link[*|integrity=""] { display: block; width: 1px; }
 			</style>
 			<link id="parsed" rel="preload" as="fetch" href="/r/fp-parsed.json" integrity="sha256-q" crossorigin>
 			<link id="parsed2" rel="PRELOAD  other" as="FETCH" href="/r/fp-parsed2.json" integrity="sha256-q" crossorigin>

@@ -9,15 +9,17 @@
 import { ScramjetClient } from "@client/index";
 import { Arguments, Returns } from "@client/webidl";
 import {
-	isInternalAttribute,
 	isValidAttributeLocalName,
 	localPart,
-	mirrorAttributeName,
-	mirroredAttributeName,
 	nullNamespace,
 } from "@client/attributes";
+import {
+	isInternalAttribute,
+	mirrorAttributeName,
+	mirroredAttributeName,
+} from "@/shared/attributeNames";
 import { String } from "@/shared/snapshot";
-import { rewriteAttributeSelectors } from "@client/selectors";
+import { rewriteAttributeSelectors } from "@/shared/selectors";
 
 export default function (client: ScramjetClient, _self: Self) {
 	const attrs = client.attributes;

@@ -20,6 +20,11 @@ import { rewriteJs } from "@rewriters/js";
 import { rewriteImportMap } from "@rewriters/importmap";
 import { ScramjetContext } from "@/shared";
 import { htmlRules } from "@/shared/htmlRules";
+import {
+	MIRROR_PREFIX,
+	SCRIPT_SOURCE_ATTRIBUTE,
+	mirrorAttributeName,
+} from "@/shared/attributeNames";
 import { scanFragment } from "@rewriters/fragmentscan";
 import { base64Decode, bytesToBase64 } from "@/shared/util";
 import { Tap } from "@/Tap";
@@ -52,20 +57,6 @@ import {
 } from "@/shared/mime";
 
 export type ForeignContext = "svg" | "math" | "html";
-
-/**
- * Where a script element's original source is kept, in base64.
- *
- * Under the prefix every internal attribute shares, so it is hidden like the
- * rest - but not under the `scramjet-attr-` a mirror is named with. As
- * `scramjet-attr-script-source-src` it was also the mirror of a page's own
- * `script-source-src` attribute, and every lookup of that name found the
- * source instead.
- */
-export const SCRIPT_SOURCE_ATTRIBUTE = "scramjet-attr_script-source";
-
-/** The name the mirror of `attr` is kept under. */
-const mirrorName = (attr: string) => `scramjet-attr-${attr}`;
 
 // Initialized on first rewrite because htmlRules imports rewriteHtml from this
 // module. Keep rule order, but avoid enumerating every rule for every element.
@@ -791,8 +782,8 @@ export function unrewriteHtml(
 					continue;
 				}
 
-				if (String_startsWith(lower, "scramjet-attr-")) {
-					attribs[String_slice(key, "scramjet-attr-".length)] = attribs[key];
+				if (String_startsWith(lower, MIRROR_PREFIX)) {
+					attribs[String_slice(key, MIRROR_PREFIX.length)] = attribs[key];
 					delete attribs[key];
 				}
 			}
@@ -893,10 +884,10 @@ function traverseParsedHtml(
 				);
 
 				if (v === null) {
-					replaceAttribute(attribs, attr, mirrorName(attr), value);
+					replaceAttribute(attribs, attr, mirrorAttributeName(attr), value);
 				} else {
 					attribs[attr] = v;
-					attribs[mirrorName(attr)] = value;
+					attribs[mirrorAttributeName(attr)] = value;
 				}
 			}
 		}
@@ -910,7 +901,7 @@ function traverseParsedHtml(
 			Array_indexOf(eventAttributes, attr) !== -1
 		) {
 			const value = attribs[attr];
-			attribs[mirrorName(attr)] = value;
+			attribs[mirrorAttributeName(attr)] = value;
 			attribs[attr] = rewriteJs(
 				value,
 				`(inline ${attr} on element)`,
