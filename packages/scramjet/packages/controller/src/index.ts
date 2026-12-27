@@ -72,6 +72,11 @@ const scramjetConfig: Partial<ScramjetConfig> = {
 	maskedfiles: ["inject.js", "scramjet.wasm.js"],
 };
 
+type CookieWrite = {
+	cookies: SerializedCookieSyncEntry[];
+	clear: boolean;
+};
+
 type PersistedCookieState = {
 	updatedAt: number;
 	cookies: string;
@@ -166,32 +171,26 @@ async function readCookieState(): Promise<PersistedCookieState | null> {
 	}
 }
 
-async function writeCookieState(
-	cookies: string,
-	currentUpdatedAt: number
-): Promise<number> {
+/**
+ * Replaces the stored jar with what `update` makes of it, in one transaction, so
+ * that no other tab can store something in between. False if nothing was stored.
+ */
+async function updateCookieState(
+	update: (stored: PersistedCookieState | null) => PersistedCookieState
+): Promise<boolean> {
 	try {
 		const db = await openCookieDatabase();
 		const transaction = db.transaction(COOKIE_STORE_NAME, "readwrite");
 		const store = transaction.objectStore(COOKIE_STORE_NAME);
-		const existing = parsePersistedCookieState(
+		const stored = parsePersistedCookieState(
 			await requestToPromise(store.get(COOKIE_STATE_KEY))
 		);
-		const updatedAt = Math.max(
-			Date.now(),
-			currentUpdatedAt + 1,
-			(existing?.updatedAt ?? 0) + 1
-		);
-		const state: PersistedCookieState = {
-			updatedAt,
-			cookies,
-		};
-		store.put(state, COOKIE_STATE_KEY);
+		store.put(update(stored), COOKIE_STATE_KEY);
 		await transactionToPromise(transaction);
-		return updatedAt;
+		return true;
 	} catch (error) {
 		console.error("Failed to persist controller cookies:", error);
-		return currentUpdatedAt;
+		return false;
 	}
 }
 
@@ -233,7 +232,10 @@ export class Controller {
 	private port: MessagePort | null = null;
 
 	transport: ProxyTransport;
+	/** The version of the stored jar that `cookieJar` was last brought up to. */
 	private cookieUpdatedAt = 0;
+	/** Writes that are in `cookieJar` and not yet in the stored jar, in order. */
+	private unsavedCookieWrites: CookieWrite[] = [];
 	private cookieSyncPromise: Promise<void> | null = null;
 	private cookieSyncDirty = true;
 	private cookieSyncChannel = new BroadcastChannel(BROADCASTCHANNEL_NAME);
@@ -369,13 +371,7 @@ export class Controller {
 						return [response, [response.body]];
 					},
 					sendSetCookie: async ({ cookies, options }) => {
-						await this.loadSavedCookies(true);
-						if (options?.clear) {
-							this.cookieJar.clear();
-						}
-						this.applyCookieSyncEntries(cookies);
-						await this.persistCookies();
-						await this.propagateCookieSync(cookies, options);
+						await this.commitCookies(cookies, options);
 					},
 					connect: async ({ url, protocols, requestHeaders, port }) => {
 						let resolve: (arg: TransportToController["connect"][1]) => void;
@@ -466,7 +462,7 @@ export class Controller {
 				this.readyResolve = resolve;
 			}),
 			this.loadScramjetWasm(),
-			this.loadSavedCookies(true),
+			this.loadSavedCookies(),
 		]).then(() => undefined);
 
 		this.rpc = new RpcHelper<Controllerbound, SWbound>(
@@ -492,16 +488,11 @@ export class Controller {
 				e.data?.$controller$setCookie &&
 				typeof e.data.$controller$setCookie === "object"
 			) {
-				const payload = e.data.$controller$setCookie as {
-					cookies?: SerializedCookieSyncEntry[];
-					options?: CookieSyncOptions;
-					id?: string;
-				};
-
-				if (payload.options?.clear) {
-					this.cookieJar.clear();
-				}
-				this.applyCookieSyncEntries(payload.cookies);
+				// Only acknowledged, not applied: this is for the documents. The
+				// write is already in the jar if it came from here, where applying
+				// it again could undo a newer one, and in the stored jar, which
+				// cookieSyncChannel announced, if it came from another tab.
+				const payload = e.data.$controller$setCookie as { id?: string };
 
 				if (typeof payload.id === "string") {
 					this.serviceWorkerController.postMessage({
@@ -553,21 +544,33 @@ export class Controller {
 		);
 	}
 
-	// TODO: should this be a method on the cookie jar?
-	private applyCookieSyncEntries(
-		cookies: SerializedCookieSyncEntry[] | undefined
-	) {
-		if (!Array.isArray(cookies)) {
-			return;
+	private applyCookieWrite({ cookies, clear }: CookieWrite) {
+		if (clear) this.cookieJar.clear();
+		for (const { url, cookie } of cookies) {
+			this.cookieJar.setCookies(cookie, new URL(url));
 		}
+	}
 
-		for (const entry of cookies) {
-			if (typeof entry?.url !== "string" || typeof entry.cookie !== "string") {
-				continue;
-			}
+	/**
+	 * The one way a cookie gets written. It is in the jar when this returns, for
+	 * every request handled from then on; the promise is for its being stored and
+	 * the other documents having been told.
+	 */
+	async commitCookies(
+		cookies: SerializedCookieSyncEntry[],
+		options: CookieSyncOptions = {}
+	): Promise<void> {
+		// nothing may be awaited before the write is applied and recorded
+		const write: CookieWrite = {
+			// copied, as they can be objects of a document that is going away
+			cookies: cookies.map(({ url, cookie }) => ({ url, cookie })),
+			clear: !!options.clear,
+		};
+		this.applyCookieWrite(write);
+		this.unsavedCookieWrites.push(write);
 
-			this.cookieJar.setCookies(entry.cookie, new URL(entry.url));
-		}
+		await this.persistCookies();
+		await this.propagateCookieSync(write.cookies, options);
 	}
 
 	async propagateCookieSync(
@@ -584,22 +587,26 @@ export class Controller {
 		});
 	}
 
-	private async loadSavedCookies(force = false): Promise<void> {
-		if (!force && !this.cookieSyncDirty) {
-			return;
-		}
+	/**
+	 * Takes over the stored jar if another tab has changed it. This tab's unsaved
+	 * writes go back on top: they will be stored after what is there now.
+	 */
+	private adoptCookieState(stored: PersistedCookieState | null) {
+		if (!stored || stored.updatedAt <= this.cookieUpdatedAt) return;
+		this.cookieJar.load(stored.cookies);
+		this.cookieUpdatedAt = stored.updatedAt;
+		for (const write of this.unsavedCookieWrites) this.applyCookieWrite(write);
+	}
 
-		if (this.cookieSyncPromise) {
-			return this.cookieSyncPromise;
-		}
+	private async loadSavedCookies(): Promise<void> {
+		if (!this.cookieSyncDirty && !this.cookieSyncPromise) return;
 
-		this.cookieSyncPromise = (async () => {
-			const persisted = await readCookieState();
-			if (persisted && persisted.updatedAt > this.cookieUpdatedAt) {
-				this.cookieJar.load(persisted.cookies);
-				this.cookieUpdatedAt = persisted.updatedAt;
+		this.cookieSyncPromise ??= (async () => {
+			// again if another tab announces a change during the read
+			while (this.cookieSyncDirty) {
+				this.cookieSyncDirty = false;
+				this.adoptCookieState(await readCookieState());
 			}
-			this.cookieSyncDirty = false;
 		})().finally(() => {
 			this.cookieSyncPromise = null;
 		});
@@ -608,16 +615,25 @@ export class Controller {
 	}
 
 	async persistCookies(): Promise<void> {
-		const updatedAt = await writeCookieState(
-			this.cookieJar.dump(),
-			this.cookieUpdatedAt
-		);
-		if (updatedAt <= this.cookieUpdatedAt) {
+		let saved: CookieWrite[] = [];
+		let updatedAt = 0;
+		const stored = await updateCookieState((state) => {
+			this.adoptCookieState(state);
+			saved = this.unsavedCookieWrites.slice();
+			updatedAt = Math.max(Date.now(), this.cookieUpdatedAt + 1);
+			this.cookieUpdatedAt = updatedAt;
+			return { updatedAt, cookies: this.cookieJar.dump() };
+		});
+		if (!stored) {
+			// what is stored is unknown now, so whatever it is gets adopted
+			this.cookieUpdatedAt = 0;
+			this.cookieSyncDirty = true;
 			return;
 		}
 
-		this.cookieUpdatedAt = updatedAt;
-		this.cookieSyncDirty = false;
+		this.unsavedCookieWrites = this.unsavedCookieWrites.filter(
+			(write) => !saved.includes(write)
+		);
 		this.cookieSyncChannel.postMessage({
 			updatedAt,
 		});
@@ -810,8 +826,9 @@ export class Frame {
 			context: this.context,
 			transport: controller.transport,
 			async sendSetCookie(cookies, options) {
-				await controller.persistCookies();
-				await controller.propagateCookieSync(
+				// core has just put these in the jar, in this same task; this
+				// records them, so that a load can't take them out again
+				await controller.commitCookies(
 					cookies.map(({ url, cookie }) => ({
 						url: url.href,
 						cookie,

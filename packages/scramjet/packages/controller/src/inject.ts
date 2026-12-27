@@ -5,7 +5,7 @@ import type {
 } from "@mercuryworkshop/proxy-transports";
 
 import { RpcHelper } from "@mercuryworkshop/rpc";
-import type { Config } from ".";
+import type { Config, Controller, Frame } from ".";
 import { CONTROLLERFRAME } from "./symbols";
 import type {
 	SerializedCookieSyncEntry,
@@ -212,6 +212,22 @@ export function load(init: Init) {
 	new ExecutionContextWrapper(globalThis, init);
 }
 
+/** `win` as the browser has it, where scramjet has hooked it already. */
+function nativeWindow(win: Window): Window {
+	const client = (win as any)[SCRAMJETCLIENT] as ScramjetClient | undefined;
+	return client ? new client.native.window(win) : win;
+}
+
+/** The controller's frame that `win` is in, at whatever depth. */
+function findControllerFrame(win: Window): Frame | undefined {
+	for (;;) {
+		const element = nativeWindow(win).frameElement as HTMLIFrameElement | null;
+		if (element?.[CONTROLLERFRAME]) return element[CONTROLLERFRAME];
+		if (win.parent === win) return undefined;
+		win = win.parent;
+	}
+}
+
 class ExecutionContextWrapper {
 	client!: ScramjetClient;
 	cookieJar: CookieJar;
@@ -290,28 +306,34 @@ class ExecutionContextWrapper {
 		this.injectScramjet();
 	}
 
-	injectScramjet() {
-		const frame = this.global.frameElement as HTMLIFrameElement | null;
-		let controllerFrame = frame?.[CONTROLLERFRAME];
-		let isTopLevel = true;
-		if (!controllerFrame) {
-			isTopLevel = false;
-			let currentwin = this.global.window;
-			while (currentwin.parent !== currentwin) {
-				const currentclient = currentwin[SCRAMJETCLIENT];
-				if (!currentclient) {
-					currentwin = currentwin.parent.window;
-					continue;
-				}
-				const currentFrame = new currentclient.native.window(currentwin)
-					.frameElement;
-				if (currentFrame && currentFrame[CONTROLLERFRAME]) {
-					controllerFrame = currentFrame[CONTROLLERFRAME];
-					break;
-				}
-				currentwin = currentwin.parent.window;
+	/**
+	 * The controller this document's requests go to, if it can be reached. A
+	 * popup's is its opener's; one opened with `noopener` has no way to it.
+	 */
+	private findController(frame: Frame | undefined): Controller | undefined {
+		try {
+			const seen = new Set<Window>();
+			let win: Window | null = this.global.window;
+			while (!frame && win && !seen.has(win)) {
+				seen.add(win);
+				win = nativeWindow(win.top!).opener as Window | null;
+				if (win) frame = findControllerFrame(win);
 			}
+		} catch {
+			// an opener of another origin
 		}
+		// an opener can be another controller's, or not proxied at all
+		return frame &&
+			this.init.prefix.pathname.startsWith(frame.controller.prefix)
+			? frame.controller
+			: undefined;
+	}
+
+	injectScramjet() {
+		const own = this.global.frameElement as HTMLIFrameElement | null;
+		const isTopLevel = !!own?.[CONTROLLERFRAME];
+		const controllerFrame = findControllerFrame(this.global.window);
+		const controller = this.findController(controllerFrame);
 		const context: ScramjetContext = {
 			config: this.init.sjconfig,
 			prefix: this.init.prefix,
@@ -333,7 +355,18 @@ class ExecutionContextWrapper {
 			context,
 			transport: this.transport,
 			sendSetCookie: async (cookies, options) => {
-				await this.transport.sendSetCookie(cookies, options);
+				if (!controller) {
+					await this.transport.sendSetCookie(cookies, options);
+					return;
+				}
+				// A call and not a message: a request this document makes next gets
+				// to the controller by way of the service worker, and nothing orders
+				// that after a message sent on the transport's port. This has the
+				// cookie in the jar requests are made with before it returns.
+				await controller.commitCookies(
+					cookies.map(({ url, cookie }) => ({ url: url.href, cookie })),
+					options
+				);
 			},
 			shouldBlockMessageEvent: () => {
 				return false;
