@@ -7,11 +7,11 @@ settings:
 catalogs:
   default:
     '@mercuryworkshop/epoxy-transport':
-      specifier: 3.0.1
-      version: 3.0.1
+      specifier: 3.0.2
+      version: 3.0.2
     '@mercuryworkshop/libcurl-transport':
-      specifier: 2.0.5
-      version: 2.0.5
+      specifier: 2.0.6
+      version: 2.0.6
     '@mercuryworkshop/proxy-transports':
       specifier: 1.0.2
       version: 1.0.2
@@ -267,10 +267,10 @@ importers:
         version: 0.0.1764827375
       '@mercuryworkshop/epoxy-transport':
         specifier: 'catalog:'
-        version: 3.0.1
+        version: 3.0.2
       '@mercuryworkshop/libcurl-transport':
         specifier: 'catalog:'
-        version: 2.0.5
+        version: 2.0.6
       '@mercuryworkshop/proxy-transports':
         specifier: 'catalog:'
         version: 1.0.2
@@ -312,8 +312,8 @@ importers:
         version: 3.1.1(vite@7.1.12(@types/node@26.1.1)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.43.1)(yaml@2.8.1))
     devDependencies:
       '@mercuryworkshop/epoxy-tls':
-        specifier: 3.0.0-alpha.1
-        version: 3.0.0-alpha.1
+        specifier: 3.0.0-alpha.5
+        version: 3.0.0-alpha.5
       typescript:
         specifier: ~5.9.3
         version: 5.9.3
@@ -325,7 +325,7 @@ importers:
     dependencies:
       '@mercuryworkshop/libcurl-transport':
         specifier: 'catalog:'
-        version: 2.0.5
+        version: 2.0.6
       '@mercuryworkshop/rpc':
         specifier: workspace:*
         version: link:../scramjet/packages/rpc
@@ -402,10 +402,10 @@ importers:
     devDependencies:
       '@mercuryworkshop/epoxy-transport':
         specifier: 'catalog:'
-        version: 3.0.1
+        version: 3.0.2
       '@mercuryworkshop/libcurl-transport':
         specifier: 'catalog:'
-        version: 2.0.5
+        version: 2.0.6
       '@mercuryworkshop/proxy-transports':
         specifier: 'catalog:'
         version: 1.0.2
@@ -525,10 +525,10 @@ importers:
     dependencies:
       '@mercuryworkshop/epoxy-transport':
         specifier: 'catalog:'
-        version: 3.0.1
+        version: 3.0.2
       '@mercuryworkshop/libcurl-transport':
         specifier: 'catalog:'
-        version: 2.0.5
+        version: 2.0.6
       '@mercuryworkshop/proxy-transports':
         specifier: 'catalog:'
         version: 1.0.2
@@ -561,7 +561,7 @@ importers:
     dependencies:
       '@mercuryworkshop/libcurl-transport':
         specifier: 'catalog:'
-        version: 2.0.5
+        version: 2.0.6
       '@mercuryworkshop/scramjet':
         specifier: workspace:*
         version: link:../core
@@ -1705,17 +1705,17 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  '@mercuryworkshop/epoxy-tls@2.1.19-1':
-    resolution: {integrity: sha512-lF3WVDmKDWfClgFaDm1OAGI6PStcUUKUjNh2AJbfmLXEGh+dT4nvsuTY2QGRImnajCboIRyrpx9eGNY0egZSVg==}
+  '@mercuryworkshop/epoxy-tls@2.1.20-1':
+    resolution: {integrity: sha512-4xRxm8KGcLdHpVrTC2SG0+7khJFH6J6z6XlUsBJSb6Prj3ejVtsVbiWmGkZQcza+F9JZIKmL+i3KC9hHryZ01Q==}
 
-  '@mercuryworkshop/epoxy-tls@3.0.0-alpha.1':
-    resolution: {integrity: sha512-lq361JsKjykdDrMCTLYsZhpUtGRHhvnJiC59x7MNxVMvW0xRW//LkfTEjW3mg3YQT7WJ7gIxCKl0zFNudetWvQ==}
+  '@mercuryworkshop/epoxy-tls@3.0.0-alpha.5':
+    resolution: {integrity: sha512-VWb+ATp9Vk/u5lZ/fYRGaDQe/WelMjSoL77magABAJiBqujjbIJHp+dCwB4sk/yIeM1cR1WudP1rQcCa3633CQ==}
 
-  '@mercuryworkshop/epoxy-transport@3.0.1':
-    resolution: {integrity: sha512-8YzL73WaXZJLBRydmmY6NNPt5leB8ygBYuqgLn4+pGQ+wgi+JUC7ZdBQrA86TR6Oue3twbdfDvLRp48bzZ7DSw==}
+  '@mercuryworkshop/epoxy-transport@3.0.2':
+    resolution: {integrity: sha512-+FCD5eq7kFFj0oOiTyYO7U9e3wEk+XMpua2t5c4dm2XkuhJdKVHHeAXI+WLoevvOYEiZbiZzfQlTG6d0afmRpQ==}
 
-  '@mercuryworkshop/libcurl-transport@2.0.5':
-    resolution: {integrity: sha512-YkAPEAWTEUZZkEOejmRQJxNHw90+kNQnoiSqa5H2sExHBXXdGSXEtg7/35A53U8MDVaznpAwjVbXRONSsfatzw==}
+  '@mercuryworkshop/libcurl-transport@2.0.6':
+    resolution: {integrity: sha512-QBCFBiTfNd9k3wXsW3/thfMJJrKrfaZFKYRncGv6gGU+bfMWdyy7rOktJ9WG6sElKpYbrqRSm+XVAz7I5OCsKg==}
 
   '@mercuryworkshop/proxy-transports@1.0.2':
     resolution: {integrity: sha512-zgD+JMYNSx8LxVLWwGPPVnoDHjoh1GqqwUJIjhIwCwhy+Z7g+MhmiTJvCcRPAo7qXXbqJwIrpBJduRSOrjMV7g==}
@@ -4265,6 +4265,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@7.1.6:
     resolution: {integrity: sha512-LwaxwyZ72Lk7vZINtNNrywX0ZuLyStrdDtabefZKAY5ZGJhVtgdznluResxNmPitE0SAO+O26sWTHeKSI2wMBA==}
@@ -4740,8 +4741,8 @@ packages:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
 
-  libcurl.js@0.7.4:
-    resolution: {integrity: sha512-UpvVirvATP7fD0t4rnsxVRuUpPVIo2QvWj4+5JrMsd1KSEvYkON36+COOPAl88hPlGJddk+DfZRvyF7KG7YcSA==}
+  libcurl.js@0.7.5:
+    resolution: {integrity: sha512-O7OizjbbSYvAGFkbat3gwih2PXpI4jKTk25SD2tPJnMsmKTU5UIK7x8exbD9DCBFPkL3FEcqYJAvqlELESBmYA==}
 
   licia@1.48.0:
     resolution: {integrity: sha512-bBWiT5CSdEtwuAHiYTJ74yItCjIFdHi4xiFk6BRDfKa+sdCpkUHp69YKb5udNOJlHDzFjNjcMgNZ/+wQIHrB8A==}
@@ -7849,19 +7850,19 @@ snapshots:
       - encoding
       - supports-color
 
-  '@mercuryworkshop/epoxy-tls@2.1.19-1': {}
+  '@mercuryworkshop/epoxy-tls@2.1.20-1': {}
 
-  '@mercuryworkshop/epoxy-tls@3.0.0-alpha.1':
+  '@mercuryworkshop/epoxy-tls@3.0.0-alpha.5':
     dependencies:
       magic-string: 0.30.21
 
-  '@mercuryworkshop/epoxy-transport@3.0.1':
+  '@mercuryworkshop/epoxy-transport@3.0.2':
     dependencies:
-      '@mercuryworkshop/epoxy-tls': 2.1.19-1
+      '@mercuryworkshop/epoxy-tls': 2.1.20-1
 
-  '@mercuryworkshop/libcurl-transport@2.0.5':
+  '@mercuryworkshop/libcurl-transport@2.0.6':
     dependencies:
-      libcurl.js: 0.7.4
+      libcurl.js: 0.7.5
 
   '@mercuryworkshop/proxy-transports@1.0.2': {}
 
@@ -11169,7 +11170,7 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
 
-  libcurl.js@0.7.4: {}
+  libcurl.js@0.7.5: {}
 
   licia@1.48.0: {}
 

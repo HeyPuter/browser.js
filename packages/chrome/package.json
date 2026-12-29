@@ -5,7 +5,7 @@
 	"license": "AGPL-3.0-only",
 	"type": "module",
 	"devDependencies": {
-		"@mercuryworkshop/epoxy-tls": "3.0.0-alpha.1",
+		"@mercuryworkshop/epoxy-tls": "3.0.0-alpha.5",
 		"typescript": "~5.9.3",
 		"vite": "^7.1.12"
 	},
