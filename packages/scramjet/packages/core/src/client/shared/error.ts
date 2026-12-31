@@ -3,6 +3,11 @@ import { ScramjetClient } from "@client/index";
 import { isOwnScript } from "@client/nativeerror";
 import { RAWFRAMES } from "@/symbols";
 import {
+	CallSite_getColumnNumber,
+	CallSite_getLineNumber,
+	siteCall,
+} from "@/shared/incumbency";
+import {
 	Error_prototype_toString,
 	Object_defineProperty,
 	Reflect_apply,
@@ -49,6 +54,9 @@ export default function (client: ScramjetClient, _self: Self) {
 			}
 		}
 
+		// whether the page's innermost frame has been noted, for `errorevent.ts`
+		let noted = false;
+
 		for (let i = 0; i < frames.length; i++) {
 			let file: string | null = null;
 			// what the frame is *named*, which is the `//# sourceURL` when the
@@ -65,6 +73,19 @@ export default function (client: ScramjetClient, _self: Self) {
 
 			// strip stack frames including scramjet handlers from the trace
 			if (file && isOwnScript(file, client.config.maskedfiles)) continue;
+
+			// the browser's own functions are frames too, with no line
+			if (!noted) {
+				const lineno = siteCall(frames[i], CallSite_getLineNumber);
+				if (typeof lineno === "number") {
+					noted = true;
+					client.box.errorsites.set(error, {
+						filename: shown ?? "",
+						lineno,
+						colno: siteCall(frames[i], CallSite_getColumnNumber) ?? 0,
+					});
+				}
+			}
 
 			let frame = String(frames[i]);
 			if (shown) {

@@ -1,6 +1,7 @@
 import { iswindow } from "@client/entry";
 import { Arguments, Returns, Type } from "@client/webidl";
 import { ScramjetClient, type Trap } from "@client/index";
+import { errorLocation, isErrorEvent } from "@client/errorevent";
 import {
 	readAddEventListenerOptions,
 	readEventListenerOptions,
@@ -20,6 +21,7 @@ import {
 	_WeakMap,
 	Array_includes,
 } from "@/shared/snapshot";
+import { nullArray } from "@/shared/htmlparser/safe";
 
 export default function (client: ScramjetClient, self: Self) {
 	/** The origin of the stream a message is from, if an EventSource fired it. */
@@ -141,6 +143,23 @@ export default function (client: ScramjetClient, self: Self) {
 				},
 			},
 		},
+		error: {
+			// an image's `error`, or an XHR's, is another interface
+			applies(this: Event) {
+				return isErrorEvent(client, this);
+			},
+			props: {
+				filename(this: ErrorEvent) {
+					return errorLocation(client, this).filename;
+				},
+				lineno(this: ErrorEvent) {
+					return errorLocation(client, this).lineno;
+				},
+				colno(this: ErrorEvent) {
+					return errorLocation(client, this).colno;
+				},
+			},
+		},
 	};
 
 	/**
@@ -225,6 +244,9 @@ export default function (client: ScramjetClient, self: Self) {
 			if (!Object_hasOwn(handlers, type)) return event;
 
 			const handler = handlers[type];
+			if (handler.applies && !Reflect_apply(handler.applies, event, [])) {
+				return event;
+			}
 			// if init returns false, we skip the event, and it never dispatches
 			// to listeners
 			if (handler.init && Reflect_apply(handler.init, event, []) === false) {
@@ -245,9 +267,65 @@ export default function (client: ScramjetClient, self: Self) {
 		return event;
 	};
 
+	/**
+	 * The ErrorEvents on their way through this global, innermost last.
+	 *
+	 * An `onerror` on the global is given the event's fields as arguments, and
+	 * not the event, so it has to be found some other way to know whether the
+	 * browser made it or the page did. This listener is registered before the
+	 * page has run, so it is the first to see each one. A handler that throws,
+	 * or dispatches another, starts one inside the other; one that is done has
+	 * no `eventPhase`, and is dropped when the next is looked for.
+	 */
+	const reported = nullArray<ErrorEvent>();
+	Reflect_apply(client.natives("EventTarget").addEventListener.value, self, [
+		"error",
+		(event: Event) => {
+			if (!isErrorEvent(client, event)) return;
+			currentReport();
+			reported[reported.length] = event as ErrorEvent;
+		},
+		true,
+	]);
+	const currentReport = (): ErrorEvent | undefined => {
+		while (reported.length) {
+			const last = reported[reported.length - 1];
+			if (new client.native.Event(last).eventPhase !== 0) return last;
+			reported.length--;
+		}
+
+		return undefined;
+	};
+
+	/**
+	 * One argument of a global's `onerror`, as the page is to be given it: what
+	 * the event's stand-in answers for `field`. The value itself when it is not
+	 * the event's, which is the page calling the handler on its own.
+	 *
+	 * https://html.spec.whatwg.org/multipage/webappapis.html#the-event-handler-processing-algorithm
+	 */
+	const onerrorArgument = (value: any, field: string): any => {
+		const event = currentReport();
+		if (!event || new client.native.ErrorEvent(event)[field] !== value)
+			return value;
+
+		return Reflect_get(standInFor(event), field);
+	};
+
+	/** The event's fields `onerror` is given after its message, in order. */
+	const onerrorFields = ["filename", "lineno", "colno"];
+
 	function wraplistener(listener: (...args: any) => any) {
 		return new Proxy(listener, {
 			apply(target, that, args) {
+				// only a global's `onerror` is called with anything but an event
+				if (typeof args[0] === "string") {
+					for (let i = 0; i < onerrorFields.length; i++)
+						args[i + 1] = onerrorArgument(args[i + 1], onerrorFields[i]);
+
+					return Reflect_apply(target, that, args);
+				}
+
 				const event = standInFor(args[0]);
 				if (event === DROP) return;
 				args[0] = event;
@@ -262,11 +340,14 @@ export default function (client: ScramjetClient, self: Self) {
 	 * compiles and calls itself, with the real event, so it gets no listener
 	 * wrapper. Its rewritten body calls this first, and returns on the
 	 * function itself; see `eventHandlerPrelude` in `rewriters/html.ts`.
-	 * Anything that is not an event - `onerror`'s message string - comes back
-	 * as it went in.
+	 * Anything that is not an event comes back as it went in. `onerror` calls
+	 * it once per argument, naming the field.
 	 */
 	if (iswindow) {
-		const standin = function (event: any): any {
+		const standin = function (event: any, field?: any): any {
+			if (Array_includes(onerrorFields, field))
+				return onerrorArgument(event, field);
+
 			// the page can call this too, with anything at all. Only a real
 			// event goes on: `standInFor` trusts what it is handed to be one,
 			// and a made-up object answering `isTrusted` with true would be
@@ -501,6 +582,7 @@ export default function (client: ScramjetClient, self: Self) {
 		"MessageEvent",
 		"StorageEvent",
 		"HashChangeEvent",
+		"ErrorEvent",
 		// and the ones scramjet dispatches through `client.dispatchEvent`
 		"CloseEvent",
 	];

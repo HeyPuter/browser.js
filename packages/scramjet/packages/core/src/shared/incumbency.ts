@@ -15,6 +15,8 @@ export type CallSite = {
 	getScriptNameOrSourceURL?: () => string | undefined;
 	getFileName?: () => string | undefined;
 	getFunctionName?: () => string | null;
+	getLineNumber?: () => number | null;
+	getColumnNumber?: () => number | null;
 	isEval?: () => boolean;
 	isToplevel?: () => boolean;
 };
@@ -145,6 +147,8 @@ export const CallSite_getScriptNameOrSourceURL = callSiteMethod(
 	"getScriptNameOrSourceURL"
 );
 export const CallSite_getFunctionName = callSiteMethod("getFunctionName");
+export const CallSite_getLineNumber = callSiteMethod("getLineNumber");
+export const CallSite_getColumnNumber = callSiteMethod("getColumnNumber");
 export const CallSite_isEval = callSiteMethod("isEval");
 export const CallSite_isToplevel = callSiteMethod("isToplevel");
 

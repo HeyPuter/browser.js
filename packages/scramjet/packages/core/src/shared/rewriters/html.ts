@@ -1102,14 +1102,22 @@ export function eventHandlerPrelude(
 	element: string,
 	attribute: string
 ): string {
-	if (
-		Array_indexOf(windowHandlerElements, element) === -1 ||
-		Array_indexOf(standInHandlers, attribute) === -1
-	) {
-		return "";
-	}
+	if (Array_indexOf(windowHandlerElements, element) === -1) return "";
 
 	const standin = context.config.globals.standinfn;
+
+	// https://html.spec.whatwg.org/multipage/webappapis.html#getting-the-current-value-of-the-event-handler -
+	// the window's `onerror` takes five arguments, by these names. Assigned to
+	// `arguments` as well, which a strict function does not keep in step
+	if (attribute === "onerror") {
+		return (
+			`arguments[1]=source=${standin}(source,"filename");` +
+			`arguments[2]=lineno=${standin}(lineno,"lineno");` +
+			`arguments[3]=colno=${standin}(colno,"colno");`
+		);
+	}
+
+	if (Array_indexOf(standInHandlers, attribute) === -1) return "";
 
 	return `if((event=${standin}(event))===${standin})return;`;
 }

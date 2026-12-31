@@ -17,6 +17,20 @@ import { FakeWebSocketState } from "./shared/requests/WebSocket";
 import { FakeWebSocketStreamState } from "./shared/requests/WebSocketStream";
 import type { CspState } from "./csp";
 
+/** A position in a script, as an ErrorEvent gives it. */
+export type ScriptLocation = {
+	filename: string;
+	lineno: number;
+	colno: number;
+};
+
+/** What the browser gives for an error it has no position for. */
+export const SCRIPT_LOCATION_NONE: ScriptLocation = {
+	filename: "",
+	lineno: 0,
+	colno: 0,
+};
+
 export class SingletonBox {
 	clients: ScramjetClient[] = [];
 	/**
@@ -199,6 +213,12 @@ export class SingletonBox {
 	// another realm's `Event.prototype` as easily as its own
 	standInViews: _WeakMap<Event, Record<string | symbol, () => any>> =
 		new _WeakMap();
+	/**
+	 * Where the page's code was when an error was made: the innermost frame
+	 * that is not scramjet's. Noted by `shared/error.ts` as it formats the
+	 * stack, for `errorevent.ts`.
+	 */
+	errorsites: _WeakMap<object, ScriptLocation> = new _WeakMap();
 	// fake events that scramjet synthesized
 	trustedEvents: _WeakSet<Event> = new _WeakSet();
 	// the page's function behind each wrapper event.ts puts in an `on*` slot
