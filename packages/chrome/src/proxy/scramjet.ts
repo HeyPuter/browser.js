@@ -1,11 +1,12 @@
 import {
 	defaultConfig,
-	defaultConfigDev,
+	devOptions,
 	ScramjetFetchHandler,
+	settleConfig,
 	type ScramjetConfig,
-	type ScramjetFlags,
 	type ScramjetFetchRequest,
 	type ScramjetInterface,
+	type ScramjetOptions,
 	unrewriteUrl,
 	type ScramjetFetchResponse,
 	rewriteUrl,
@@ -22,25 +23,29 @@ import { isIsolated } from ".";
 export const virtualWasmPath = "scramjet.wasm.js";
 export const virtualInjectPath = "inject.js";
 
+const baseConfig = settleConfig(
+	{
+		...devOptions,
+		debug: { ...devOptions.debug, interceptHiddenErrors: false },
+		maskedfiles: [virtualInjectPath, virtualWasmPath],
+	},
+	defaultConfig
+);
+
 /**
- * Flag overrides keyed on root domain (`example.co.uk`, never a subdomain).
+ * Scramjet options keyed on root domain (`example.co.uk`, never a subdomain).
  * In isolated mode there is one controller per root domain, and each runs with
- * the flags for its own: a cross-site subframe gets its site's flags, not the
- * top-level page's. Non-isolated mode has one controller for everything, so
+ * the options for its own: a cross-site subframe gets its site's options, not
+ * the top-level page's. Non-isolated mode has one controller for everything, so
  * these don't apply there.
  */
-const siteFlags: Record<string, Partial<ScramjetFlags>> = {};
+const siteOptions: Record<string, ScramjetOptions> = {};
 
 function makeConfig(controller: Controller): ScramjetConfig {
-	return {
-		...defaultConfig,
-		flags: {
-			...defaultConfigDev.flags,
-			captureErrors: false,
-			...(controller.rootdomain ? siteFlags[controller.rootdomain] : {}),
-		},
-		maskedfiles: ["inject.js", "scramjet.wasm.js"],
-	};
+	return settleConfig(
+		(controller.rootdomain && siteOptions[controller.rootdomain]) || {},
+		baseConfig
+	);
 }
 
 function base64Encode(str: string): string {
