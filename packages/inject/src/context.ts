@@ -44,11 +44,25 @@ function findSequence(
 	}
 }
 
+function typeChecks(client: ScramjetClient) {
+	// every browser has these interfaces, so none of them is undefined
+	return {
+		element: client.brand("Element")!,
+		document: client.brand("Document")!,
+		fragment: client.brand("DocumentFragment")!,
+		anchor: client.brand("HTMLAnchorElement")!,
+		image: client.brand("HTMLImageElement")!,
+		video: client.brand("HTMLVideoElement")!,
+	};
+}
+
 // const realFetch = fetch;
 
 export class ExecutionContextWrapper {
 	public rpc!: RpcHelper<Framebound, Chromebound>;
 	public client!: ScramjetClient;
+	/** The type checks the emulators need. */
+	public is!: ReturnType<typeof typeChecks>;
 	private cookieJar = new CookieJar();
 	constructor(
 		public self: typeof globalThis,
@@ -190,6 +204,8 @@ export class ExecutionContextWrapper {
 			initHeaders: this.init.initHeaders,
 			referrer: this.init.referrer,
 		});
+		// a worker has no emulators. The client refuses to make a check after hook()
+		if (iswindow) this.is = typeChecks(this.client);
 		this.client.hook();
 	}
 }

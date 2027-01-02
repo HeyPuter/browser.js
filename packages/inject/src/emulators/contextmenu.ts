@@ -3,7 +3,7 @@ import { Chromebound } from "../types";
 import { setupAlwaysLastBubble } from "./alwaysLastBubble";
 
 export function setupContextMenu(
-	{ self, rpc, client }: ExecutionContextWrapper,
+	{ self, rpc, is }: ExecutionContextWrapper,
 	addAlwaysLastEventListener: ReturnType<typeof setupAlwaysLastBubble>
 ) {
 	addAlwaysLastEventListener(self.document, "contextmenu", (e: MouseEvent) => {
@@ -20,19 +20,19 @@ export function setupContextMenu(
 			selection,
 		};
 
-		if (client.box.instanceof(target, "HTMLImageElement")) {
+		if (is.image(target)) {
 			const targetImage = target as HTMLImageElement;
 			resp.image = {
 				src: targetImage.src,
 				width: targetImage.naturalWidth,
 				height: targetImage.naturalHeight,
 			};
-		} else if (client.box.instanceof(target, "HTMLAnchorElement")) {
+		} else if (is.anchor(target)) {
 			const targetAnchor = target as HTMLAnchorElement;
 			resp.anchor = {
 				href: targetAnchor.href,
 			};
-		} else if (client.box.instanceof(target, "HTMLVideoElement")) {
+		} else if (is.video(target)) {
 			const targetVideo = target as HTMLVideoElement;
 			resp.video = {
 				src: targetVideo.currentSrc,

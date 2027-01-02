@@ -2,7 +2,7 @@ import { ExecutionContextWrapper } from "../context";
 import { setupAlwaysLastBubble } from "./alwaysLastBubble";
 
 export function setupAnchorHandler(
-	{ self, rpc, client }: ExecutionContextWrapper,
+	{ self, rpc, is }: ExecutionContextWrapper,
 	addAlwaysLastEventListener: ReturnType<typeof setupAlwaysLastBubble>
 ) {
 	// anchors can be reached from more than one place (the observer, the initial sweep,
@@ -10,7 +10,7 @@ export function setupAnchorHandler(
 	const handled = new WeakSet<HTMLAnchorElement>();
 
 	const handleAnchor = (_node: Node) => {
-		if (!client.box.instanceof(_node, "HTMLAnchorElement")) return;
+		if (!is.anchor(_node)) return;
 		const node = _node as HTMLAnchorElement;
 		if (handled.has(node)) return;
 		handled.add(node);
@@ -50,11 +50,7 @@ export function setupAnchorHandler(
 	const handleTree = (node: Node) => {
 		handleAnchor(node);
 
-		if (
-			client.box.instanceof(node, "Element") ||
-			client.box.instanceof(node, "Document") ||
-			client.box.instanceof(node, "DocumentFragment")
-		) {
+		if (is.element(node) || is.document(node) || is.fragment(node)) {
 			(node as Element).querySelectorAll("a").forEach(handleAnchor);
 		}
 	};
